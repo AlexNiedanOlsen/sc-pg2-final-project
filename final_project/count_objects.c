@@ -9,6 +9,9 @@
 #include "lcd.h"
 #include "scan.h"
 #include "adc.h"
+#include "ping.h"
+#include "object.h"
+#include "count_objects.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,12 +19,52 @@
 #include "uart_extra_help.h"
 #include "servo.h"
 
-int get_num_objects(int data[], float *smallest_distance) {
-    timer_init();
-    lcd_init();
-    uart_init(115200);
+#define SMALL_OBJ_THRESHOLD 8.5f  // < 8.5 cm = Small Object (mine), >= 8.5 cm = Large Object
 
-    int smallest_angle = 0;
+// Helper to rescan the center of a detected object, compute width, and save to object.c
+static void record_detected_object(int angle, int current_obj_width,
+                                   float *smallest, int *smallest_angle, float *smallest_distance) {
+    int center_angle = angle - (current_obj_width / 2);
+
+    // Re-scan object center 5 times for accurate distance
+    turn_to(center_angle);
+    timer_waitMillis(250);
+    float rescan_sum = 0.0f;
+    int j;
+    for (j = 0; j < 5; j++) {
+        timer_waitMillis(50);
+        // Swap scan_IR(center_angle) with ping_getDistance() if PING is calibrated
+        rescan_sum += scan_IR(center_angle);
+    }
+    float refined_distance = rescan_sum / 5.0f;
+
+    double radians = current_obj_width * (3.14159 / 180.0);
+    float linear_width = 2.0f * refined_distance * sin(radians / 2.0);
+
+    // Call your lab partner's exact 3-argument function in object.c
+    add_object_data(refined_distance, (unsigned char)center_angle, linear_width);
+
+    // Track smallest object for return value
+    if (linear_width < *smallest) {
+        *smallest = linear_width;
+        *smallest_angle = center_angle;
+        *smallest_distance = refined_distance;
+    }
+
+    // Print object classification over UART for debugging
+    char obj_line[64];
+    snprintf(obj_line, sizeof(obj_line), "%s Object -> Angle: %d, Dist: %.1f cm, Width: %.1f cm\n\r",
+             (linear_width < SMALL_OBJ_THRESHOLD) ? "SMALL" : "LARGE",
+             center_angle, refined_distance, linear_width);
+    for (j = 0; obj_line[j] != '\0'; j++) {
+        uart_sendChar(obj_line[j]);
+    }
+}
+
+int get_num_objects(int data[], float *smallest_distance) {
+    reset_object_memory(); // Clear previous scan's objects before starting a new sweep
+
+    int smallest_angle = -1;
     int angle = 0;
     int distance;
     float last_distance = -1;
@@ -29,101 +72,38 @@ int get_num_objects(int data[], float *smallest_distance) {
     int object_count = 0;
     int i = 0;
     int new_obj_flag = 0;
-    float smallest = 10000;
-    float distance_accumulator = 0;
-    int average_values_incrementer = 0;
-    int average_values[10];
+    float smallest = 10000.0f;
 
-
-/*
-    char heading[] = "Object#\t\tAngle\t\tDistance\t\tWidth\n\r";
-    int z;
-    for(z = 0; heading[z] != '\0'; z++) {
-        uart_sendChar(heading[z]);
-    }
-*/
-    while(angle <= 180) {
+    while (angle <= 180) {
         distance = data[i];
 
-        if(distance < 60) { // When we see an object
-            if(current_obj_width == 0) { // Nothing --> object
+        if (distance > 0 && distance < 60) {
+            if (current_obj_width == 0) {
                 current_obj_width = 2;
                 last_distance = distance;
-                distance_accumulator = distance;
-
             } else {
-                if(fabs(last_distance - distance) < 15) { // Same object
+                if (fabs(last_distance - distance) < 15) {
                     current_obj_width += 2;
-                    distance_accumulator += distance; // add to the accumlator every step
-                } else { // object --> different object
+                    last_distance = distance;
+                } else {
                     new_obj_flag = 1;
                 }
             }
-        } else { // If we don't see an object
-            if(current_obj_width > 0) { // object --> nothing
+        } else {
+            if (current_obj_width > 0) {
                 new_obj_flag = 1;
             }
         }
 
-        if(new_obj_flag) {
-            object_count++;
-
-            float average_distance = distance_accumulator / (current_obj_width / 2);
-            distance_accumulator = 0;
-            double radians = current_obj_width * (3.1415 / 180.0);
-            float linear_width = 2 * average_distance * sin(radians / 2.0);
-
-            if(linear_width < smallest) { // get the smallest width and position
-                smallest = linear_width;
-                smallest_angle = angle - (current_obj_width / 2);
-                *smallest_distance = average_distance;
+        if (new_obj_flag) {
+            // Ignore single-point noise spikes (width <= 2 degrees)
+            if (current_obj_width > 2) {
+                object_count++;
+                record_detected_object(angle, current_obj_width, &smallest, &smallest_angle, smallest_distance);
             }
 
-            // if it's not the first scan and the object is to far to the right
-            if(((angle - current_obj_width) <= 0) && !isFirstScan) {
-                return NULL; // Don't count the object
-            }
-
-
-
-/*
-                char line[50] = "";
-            snprintf(line, sizeof(line), "%d\t\t%d\t\t%.1f\t\t\t%.1f\n\r",object_count, angle - (current_obj_width / 2), average_distance, linear_width);
-
-            int j;
-            for(j = 0; line[j] != '\0'; j++) {
-                uart_sendChar(line[j]);
-            }
-*/
-            // get the middle distance of objects
-            average_values[average_values_incrementer] = angle - (current_obj_width / 2);
-
-
-            turn_to(average_values[average_values_incrementer]);
-            timer_waitMillis(200);
-            int j;
-            for(j = 0; j < 5; j++) { // Scan 5 times with ping
-                timer_waitMillis(500);
-                turn_to(average_values[average_values_incrementer]); // Move servo to angle
-                distance_accumulator += scan_IR( (average_values[average_values_incrementer])); // scan using new IR function
-            }
-
-
-            //char line1[20] = "";
-            average_distance = distance_accumulator / 5; // get average distance
-
-            if(linear_width < smallest) { // Set the smallest value variable to be the average of the ping scans
-                *smallest_distance = average_distance;
-            }
-            /*
-            snprintf(line1, sizeof(line1), "Ping distance: %.1f\n\r", average_distance);
-            for(j = 0; line1[j] != '\0'; j++) {
-                uart_sendChar(line1[j]);
-            }
-            */
-            average_values_incrementer++;
-            // Reset state
-            if (distance < 60) {
+            // Reset state cleanly for next object
+            if (distance > 0 && distance < 60) {
                 current_obj_width = 2;
                 last_distance = distance;
             } else {
@@ -137,75 +117,17 @@ int get_num_objects(int data[], float *smallest_distance) {
         i++;
     }
 
-    // if it goes past 180
-    if(current_obj_width > 0) {
-        if(isFirstScan) {
-            distance_accumulator = 0;
-            object_count++;
-            double radians = current_obj_width * (3.1415 / 180.0);
-
-
-            average_values[average_values_incrementer] = angle - (current_obj_width / 2);
-            float average_distance;
-
-
-            turn_to(average_values[average_values_incrementer]);
-            timer_waitMillis(200);
-
-            int j;
-            for(j = 0; j < 5; j++) { // Scan 5 times with ping
-                turn_to(average_values[average_values_incrementer]);
-                timer_waitMillis(500);
-                distance_accumulator += scan_IR((average_values[average_values_incrementer]));
-            }
-            average_distance = distance_accumulator / 5; // get average distance
-
-
-            float linear_width = 2 * last_distance * sin(radians / 2.0);
-            if(linear_width < smallest) { // get the smallest width and position
-                smallest = linear_width;
-                smallest_angle = angle - (current_obj_width / 2);
-                *smallest_distance = average_distance;
-            }
-            /*
-            char line[50] = "" ;
-            snprintf(line, sizeof(line), "%d\t\t%d\t\t%.1f\t\t\t%.1f\n\r",object_count, angle - (current_obj_width / 2), average_distance, linear_width);
-            for(j = 0; line[j] != '\0' ; j++) {
-                uart_sendChar(line[j]);
-            }
-*/
-            // get the middle distance of objects
-            average_values[average_values_incrementer] = angle - (current_obj_width / 2);
-            turn_to(average_values[average_values_incrementer]);
-            for(j = 0; j < 5; j++) { // Scan 5 times with ping
-                turn_to(average_values[average_values_incrementer]);
-                timer_waitMillis(500); // move sensor to angle
-                distance_accumulator += scan_IR((average_values[average_values_incrementer])); // scan using scan_IR function
-            }
-
-            //char line1[40] = "";
-
-            average_distance = distance_accumulator / 5; // get average distance
-
-            if(linear_width < smallest) { // Set the smallest value variable to be the average of the ping scans
-                *smallest_distance = average_distance;
-            }
-            /*
-            snprintf(line1, sizeof(line1), "Ping distance: %.1f\n\r", average_distance);
-            for(j = 0; line1[j] != '\0'; j++) {
-                uart_sendChar(line1[j]);
-            }
-            */
-        } else {
-            // don't count object
-        }
+    // Handle object cut off at the 180-degree boundary
+    if (current_obj_width > 2) {
+        object_count++;
+        record_detected_object(angle, current_obj_width, &smallest, &smallest_angle, smallest_distance);
     }
 
-
-    char line2[20] = "";
-    snprintf(line2, sizeof(line2), "Smallest Width: %.1f\n\r", smallest);
+    char line2[35] = "";
+    snprintf(line2, sizeof(line2), "Total: %d | Smallest: %.1f\n\r",
+             object_count, (object_count > 0) ? smallest : 0.0f);
     int j;
-    for(j = 0; line2[j] != '\0'; j++) {
+    for (j = 0; line2[j] != '\0'; j++) {
         uart_sendChar(line2[j]);
     }
 
