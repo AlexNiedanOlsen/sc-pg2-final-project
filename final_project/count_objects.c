@@ -41,7 +41,7 @@ static void record_detected_object(int angle, int current_obj_width,
     double radians = current_obj_width * (3.14159 / 180.0);
     float linear_width = 2.0f * refined_distance * sin(radians / 2.0);
 
-    // Call your lab partner's exact 3-argument function in object.c
+    // Call exact 3-argument function in object.c
     add_object_data(refined_distance, (unsigned char)center_angle, linear_width);
 
     // Track smallest object for return value
