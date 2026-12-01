@@ -1,5 +1,3 @@
-#define Imu_H_
-
 #include <stdint.h>
 
 // I2C Address for the Imu on the CyBOT
