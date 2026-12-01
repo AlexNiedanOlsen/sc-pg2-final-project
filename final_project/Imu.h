@@ -1,4 +1,3 @@
-#ifndef Imu_H_
 #define Imu_H_
 
 #include <stdint.h>
