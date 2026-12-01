@@ -23,12 +23,24 @@
 int ramp_up_difference = 0;
 int ramp_down_difference = 0;
 int steady_difference = 0;
+int total_distance = 0;
+int bumper_flag = 0;
+int cliff_flag = 0;
 
-
+#define BLACK_HOLE_MAX_SIGNAL 300
+#define WHITE_TAPE_MIN_SIGNAL 2700
 
 
 // Move forward a set distance in meters
-void move_forward(oi_t *sensor_data, float distance){
+MoveResult move_forward(oi_t *sensor_data, float distance){
+
+    // Init MoveResult struct to return
+    MoveResult result;
+    result.status = MOVE_COMPLETE;
+    result.distance_m = 0.0f;
+    result.bumper = BUMPER_NONE;
+    result.cliff_sensor = CLIFF_NONE;
+
     int mmdistance = distance * 500;
     double sum = 0;
     lcd_init();
@@ -41,7 +53,6 @@ void move_forward(oi_t *sensor_data, float distance){
 
     while (sum < mmdistance) {
         oi_setWheels(100, 100); // Resume forward speed
-
 
         oi_update(sensor_data);
         sum += sensor_data->distance;
@@ -59,12 +70,11 @@ void move_forward(oi_t *sensor_data, float distance){
 
 
 
-    // Multiplying mm distance by 2 gets correct value
-    // we want to ramp up for 1/4 of the distance and ramp down for 1/4
-    // so not multiplying by 2 will get us what we want
 
-    ramp_up(sensor_data, distance / 2, 90);
 
+
+
+    /*
     int last_left = sensor_data->leftEncoderCount;
     int last_right = sensor_data->rightEncoderCount;
     int sum_left = 0;
@@ -98,6 +108,8 @@ void move_forward(oi_t *sensor_data, float distance){
         average_error = accumulated_error / num_cycles;
 
         error_diff = error - last_error;
+
+
 
 
 
@@ -144,13 +156,44 @@ void move_forward(oi_t *sensor_data, float distance){
     }
     steady_difference = sum_left - sum_right;
 
+*/
+    // Multiplying mm distance by 2 gets correct value
+    // we want to ramp up for 1/4 of the distance and ramp down for 1/4
+    // so not multiplying by 2 will get us what we want
 
-    ramp_down(sensor_data, distance / 2, 100);
+    //Because we are only going .2m and .1m No reason to have a steady state speed
+    result.distance_m = ramp_up(sensor_data, distance, 90, &result);
+
+    // If we hit an object or ran into the boundry, do not run ramp_down.
+    if(result.status == MOVE_COMPLETE) {
+        result.distance_m += ramp_down(sensor_data, distance, 90, &result);
+    }
+
+    // The ramp functions return forward distance. Subtract the backup once.
+    if(result.status != MOVE_COMPLETE) {
+        result.distance_m -= 0.05f;
+        if(result.distance_m < 0.0f) {
+            result.distance_m = 0.0f;
+        }
+    }
+
+    oi_setWheels(0, 0);
+
+    // total_distance is kept in encoder ticks, converted from net meters.
+    total_distance += (int)((result.distance_m * 1000.0f / 226.2f) * 508.8f);
+
+    // Clear the flags after recording the result.
+    bumper_flag = 0;
+    cliff_flag = 0;
 
     lcd_clear();
-    lcd_printf("up error: %d\ndown error: %d\nsteady error: %d", ramp_up_difference, ramp_down_difference, steady_difference);
+    lcd_printf("up error: %d\ndown error: %d\nsteady error: %d",
+               ramp_up_difference, ramp_down_difference, steady_difference);
     //lcd_printf("Error: %d", steady_difference);
+
+    return result;
 }
+
 
 // Move backward a set distance in meters
 // Same as move forward but negative
@@ -299,6 +342,7 @@ void turn_left_degrees(oi_t *sensor_data, int degrees) {
     oi_setWheels(0, 0);
 }
 
+
 // Turn right using a timed delay
 void turn_right_degrees(oi_t *sensor_data, int degrees) {
     // Total distance travled is (degrees/360) * Wheel_CIRCUMFERANCE
@@ -390,50 +434,76 @@ void turn_right_degrees(oi_t *sensor_data, int degrees) {
         oi_setWheels(0, 0);
 }
 
+
 // Check bumpers and execute evasive maneuvers
-bool detect_collision(oi_t *sensor_data) {
+Bumper detect_collision(oi_t *sensor_data) {
     oi_update(sensor_data); // Get current state of all sensors
 
     // Case 1: Both bumpers hit simultaneously
     if (sensor_data->bumpLeft && sensor_data->bumpRight) {
-        move_back_distance(sensor_data, 0.15);
-        turn_right_degrees(sensor_data, 90); // Default to right escape on center hit
-        move_back_distance(sensor_data, -0.25);
-        turn_left_degrees(sensor_data, 90);
-        return true;
+        return BUMPER_BOTH;
     }
 
     // Case 2: Only Left bumper hit
     if (sensor_data->bumpLeft) {
-        move_back_distance(sensor_data, 0.15);
-        turn_right_degrees(sensor_data, 90);
-        move_back_distance(sensor_data, -0.25);
-        turn_left_degrees(sensor_data, 90);
-        return true;
+        return BUMPER_LEFT;
     }
 
     // Case 3: Only Right bumper hit
     if (sensor_data->bumpRight) {
-        move_back_distance(sensor_data, 0.15);
-        turn_left_degrees(sensor_data, 90);
-        move_back_distance(sensor_data, -0.25);
-        turn_right_degrees(sensor_data, 90);
-        return true;
+        return BUMPER_RIGHT;
     }
 
-    return 0;
+    return BUMPER_NONE;
+}
+
+CliffSensor detect_cliff(oi_t *sensor_data) {
+    oi_update(sensor_data);
+
+    if(sensor_data->cliffFrontRightSignal <= BLACK_HOLE_MAX_SIGNAL) {
+        return CLIFF_FRONT_RIGHT_HOLE;
+    }
+    else if(sensor_data->cliffFrontRightSignal >= WHITE_TAPE_MIN_SIGNAL) {
+        return CLIFF_FRONT_RIGHT_WHITE;
+    }
+
+    if(sensor_data->cliffRightSignal <= BLACK_HOLE_MAX_SIGNAL) {
+        return CLIFF_RIGHT_HOLE;
+    }
+    else if(sensor_data->cliffRightSignal >= WHITE_TAPE_MIN_SIGNAL) {
+        return CLIFF_RIGHT_WHITE;
+    }
+
+    if(sensor_data->cliffFrontLeftSignal <= BLACK_HOLE_MAX_SIGNAL) {
+        return CLIFF_FRONT_LEFT_HOLE;
+    }
+    else if(sensor_data->cliffFrontLeftSignal >= WHITE_TAPE_MIN_SIGNAL) {
+        return CLIFF_FRONT_LEFT_WHITE;
+    }
+
+    if(sensor_data->cliffLeftSignal <= BLACK_HOLE_MAX_SIGNAL) {
+        return CLIFF_LEFT_HOLE;
+    }
+    else if(sensor_data->cliffLeftSignal >= WHITE_TAPE_MIN_SIGNAL) {
+        return CLIFF_LEFT_WHITE;
+    }
+
+    return CLIFF_NONE;
 }
 
 
 // Given a speed and a distance(in meters), increase the speed to that distance at a ceratin rate
-void ramp_up(oi_t *sensor_data, float distance, int speed){
+float ramp_up(oi_t *sensor_data, float distance, int speed, MoveResult *result){
+    if(result->status != MOVE_COMPLETE) {
+        return 0.0f;
+    }
     int mmdistance = distance * 500; // Off by a factor of 2 so had to multiply it by 2
 
 
     float distance_interval, speed_interval; // Every distance interval increase speed by a certain amount
 
-    distance_interval = mmdistance / 6; // Have 6 points in the ramp up function where you increase speed
-    speed_interval = speed / 6;
+    distance_interval = mmdistance / 4; // Have 6 points in the ramp up function where you increase speed
+    speed_interval = speed / 4;
 
     float total_num_ticks = (mmdistance / 226.2) * 508.8;
 
@@ -460,10 +530,10 @@ void ramp_up(oi_t *sensor_data, float distance, int speed){
     // if the average error is + then left is faster
     average_error = accumulated_error / num_cycles;
 
-    // ramp up the speed 6 times
+    // ramp up the speed 4 times
     int i;
     float current_speed = 0; // Speed that will be used to track current speed
-    for(i = 6; i > 0; i--) {
+    for(i = 4; i > 0; i--) {
         current_speed += speed_interval;
         oi_setWheels(current_speed, current_speed);
 
@@ -472,12 +542,79 @@ void ramp_up(oi_t *sensor_data, float distance, int speed){
 
             oi_update(sensor_data);
 
+
             left_diff = sensor_data->leftEncoderCount - last_left;
             right_diff = sensor_data->rightEncoderCount - last_right;
 
             // Total distance
             sum_left += left_diff;
             sum_right += right_diff;
+
+            // If we ran into something or into boundry, move back .05m, set the corresponding result and return.
+            if(sensor_data->bumpLeft || sensor_data->bumpRight) {
+                result->status = MOVE_HIT_OBJECT;
+                if(sensor_data->bumpLeft && sensor_data->bumpRight) {
+                    result->bumper = BUMPER_BOTH;
+                } else if(sensor_data->bumpLeft) {
+                    result->bumper = BUMPER_LEFT;
+                } else {
+                    result->bumper = BUMPER_RIGHT;
+                }
+                bumper_flag = 1;
+                oi_setWheels(0, 0);
+                move_back_distance(sensor_data, 0.05f);
+                // Return the forward distance in meters; move_forward subtracts backup.
+                return ((((sum_left + sum_right) / 2.0f) * 226.2f) / 508.8f) / 1000.0f;
+            }
+
+            // A low cliff signal indicates the black square / hole.
+            if(sensor_data->cliffFrontRightSignal <= BLACK_HOLE_MAX_SIGNAL ||
+               sensor_data->cliffRightSignal <= BLACK_HOLE_MAX_SIGNAL ||
+               sensor_data->cliffFrontLeftSignal <= BLACK_HOLE_MAX_SIGNAL ||
+               sensor_data->cliffLeftSignal <= BLACK_HOLE_MAX_SIGNAL) {
+                result->status = MOVE_HIT_BLACK_HOLE;
+                cliff_flag = 1;
+                if(sensor_data->cliffFrontRightSignal <= BLACK_HOLE_MAX_SIGNAL) {
+                    result->cliff_sensor = CLIFF_FRONT_RIGHT_HOLE;
+                }
+                else if(sensor_data->cliffRightSignal <= BLACK_HOLE_MAX_SIGNAL) {
+                    result->cliff_sensor = CLIFF_RIGHT_HOLE;
+                }
+                else if(sensor_data->cliffFrontLeftSignal <= BLACK_HOLE_MAX_SIGNAL) {
+                    result->cliff_sensor = CLIFF_FRONT_LEFT_HOLE;
+                }
+                else {
+                    result->cliff_sensor = CLIFF_LEFT_HOLE;
+                }
+                oi_setWheels(0, 0);
+                move_back_distance(sensor_data, 0.05f);
+                return ((((sum_left + sum_right) / 2.0f) * 226.2f) / 508.8f) / 1000.0f;
+            }
+
+            // A high cliff signal indicates the solid white tape boundary.
+            if(sensor_data->cliffFrontRightSignal >= WHITE_TAPE_MIN_SIGNAL ||
+               sensor_data->cliffRightSignal >= WHITE_TAPE_MIN_SIGNAL ||
+               sensor_data->cliffFrontLeftSignal >= WHITE_TAPE_MIN_SIGNAL ||
+               sensor_data->cliffLeftSignal >= WHITE_TAPE_MIN_SIGNAL) {
+                result->status = MOVE_HIT_WHITE_BOUNDARY;
+                cliff_flag = 1;
+                if(sensor_data->cliffFrontRightSignal >= WHITE_TAPE_MIN_SIGNAL) {
+                    result->cliff_sensor = CLIFF_FRONT_RIGHT_WHITE;
+                }
+                else if(sensor_data->cliffRightSignal >= WHITE_TAPE_MIN_SIGNAL) {
+                    result->cliff_sensor = CLIFF_RIGHT_WHITE;
+                }
+                else if(sensor_data->cliffFrontLeftSignal >= WHITE_TAPE_MIN_SIGNAL) {
+                    result->cliff_sensor = CLIFF_FRONT_LEFT_WHITE;
+                }
+                else {
+                    result->cliff_sensor = CLIFF_LEFT_WHITE;
+                }
+                oi_setWheels(0, 0);
+                move_back_distance(sensor_data, 0.05f);
+                return ((((sum_left + sum_right) / 2.0f) * 226.2f) / 508.8f) / 1000.0f;
+            }
+
 
             float error = left_diff - right_diff;
             accumulated_error += (left_diff - right_diff);
@@ -490,11 +627,16 @@ void ramp_up(oi_t *sensor_data, float distance, int speed){
 
 
 
-
+/*
             // constants that terms are multipled by
             float Kp = 5;
-            float Ki = .95; // don't go above 1.1 otherwise there is integral winding
-            float Kd = .45;
+            float Ki = 6; // don't go above 1.1 otherwise there is integral winding
+            float Kd = .55;
+ */
+            // constants that terms are multipled by
+            float Kp = 3;
+            float Ki = 2; // don't go above 1.1 otherwise there is integral winding
+            float Kd = 1.5;
             float multiply_factor = (error * Kp) + (accumulated_error * Ki) + (error_diff * Kd); // When just right/left it still goes to the right a little
 
             lcd_printf("Ramp Up\nLeft: %d \nRight: %d", sum_left, sum_right);
@@ -506,14 +648,14 @@ void ramp_up(oi_t *sensor_data, float distance, int speed){
 
 
             // Make sure the speed doesn't go above 100 or below 0
-            if(left_speed > 100) {
-                left_speed = 100;
+            if(left_speed > 70) {
+                left_speed = 70;
             }
             if(left_speed < 0) {
                 left_speed = 0;
             }
-            if(right_speed > 100) {
-                right_speed = 100;
+            if(right_speed > 70) {
+                right_speed = 70;
             }
             if(right_speed < 0) {
                 right_speed = 0;
@@ -532,8 +674,8 @@ void ramp_up(oi_t *sensor_data, float distance, int speed){
         }
             }
     ramp_up_difference = sum_left - sum_right;
+    return distance / 2.0f;
     }
-
 
 
 
@@ -543,7 +685,10 @@ void ramp_up(oi_t *sensor_data, float distance, int speed){
 // Given a speed and a distance(in meters), increase the speed to that distance at a ceratin rate
 // ramps down to 0
 // speed is current speed
-void ramp_down(oi_t *sensor_data, float distance, int speed) {
+float ramp_down(oi_t *sensor_data, float distance, int speed, MoveResult *result) {
+    if(result->status != MOVE_COMPLETE) {
+        return 0.0f;
+    }
     int mmdistance = distance * 500;
 
 
@@ -586,6 +731,7 @@ void ramp_down(oi_t *sensor_data, float distance, int speed) {
         current_speed -= speed_interval;
         oi_setWheels(current_speed, current_speed);
 
+
         while((sum_left < total_num_ticks / i) && (sum_right < total_num_ticks / i)) {
 
 
@@ -597,6 +743,72 @@ void ramp_down(oi_t *sensor_data, float distance, int speed) {
             // Total distance
             sum_left += left_diff;
             sum_right += right_diff;
+
+            // If we ran into something or into boundry, move back .05m, set the corresponding result and return.
+            if(sensor_data->bumpLeft || sensor_data->bumpRight) {
+                result->status = MOVE_HIT_OBJECT;
+                if(sensor_data->bumpLeft && sensor_data->bumpRight) {
+                    result->bumper = BUMPER_BOTH;
+                } else if(sensor_data->bumpLeft) {
+                    result->bumper = BUMPER_LEFT;
+                } else {
+                    result->bumper = BUMPER_RIGHT;
+                }
+                bumper_flag = 1;
+                oi_setWheels(0, 0);
+                move_back_distance(sensor_data, 0.05f);
+                // Return the forward distance in meters; move_forward subtracts backup.
+                return ((((sum_left + sum_right) / 2.0f) * 226.2f) / 508.8f) / 1000.0f;
+            }
+
+            // A low cliff signal indicates the black square / hole.
+            if(sensor_data->cliffFrontRightSignal <= BLACK_HOLE_MAX_SIGNAL ||
+               sensor_data->cliffRightSignal <= BLACK_HOLE_MAX_SIGNAL ||
+               sensor_data->cliffFrontLeftSignal <= BLACK_HOLE_MAX_SIGNAL ||
+               sensor_data->cliffLeftSignal <= BLACK_HOLE_MAX_SIGNAL) {
+                result->status = MOVE_HIT_BLACK_HOLE;
+                cliff_flag = 1;
+                if(sensor_data->cliffFrontRightSignal <= BLACK_HOLE_MAX_SIGNAL) {
+                    result->cliff_sensor = CLIFF_FRONT_RIGHT_HOLE;
+                }
+                else if(sensor_data->cliffRightSignal <= BLACK_HOLE_MAX_SIGNAL) {
+                    result->cliff_sensor = CLIFF_RIGHT_HOLE;
+                }
+                else if(sensor_data->cliffFrontLeftSignal <= BLACK_HOLE_MAX_SIGNAL) {
+                    result->cliff_sensor = CLIFF_FRONT_LEFT_HOLE;
+                }
+                else {
+                    result->cliff_sensor = CLIFF_LEFT_HOLE;
+                }
+                oi_setWheels(0, 0);
+                move_back_distance(sensor_data, 0.05f);
+                return ((((sum_left + sum_right) / 2.0f) * 226.2f) / 508.8f) / 1000.0f;
+            }
+
+            // A high cliff signal indicates the solid white tape boundary.
+            if(sensor_data->cliffFrontRightSignal >= WHITE_TAPE_MIN_SIGNAL ||
+               sensor_data->cliffRightSignal >= WHITE_TAPE_MIN_SIGNAL ||
+               sensor_data->cliffFrontLeftSignal >= WHITE_TAPE_MIN_SIGNAL ||
+               sensor_data->cliffLeftSignal >= WHITE_TAPE_MIN_SIGNAL) {
+                result->status = MOVE_HIT_WHITE_BOUNDARY;
+                cliff_flag = 1;
+                if(sensor_data->cliffFrontRightSignal >= WHITE_TAPE_MIN_SIGNAL) {
+                    result->cliff_sensor = CLIFF_FRONT_RIGHT_WHITE;
+                }
+                else if(sensor_data->cliffRightSignal >= WHITE_TAPE_MIN_SIGNAL) {
+                    result->cliff_sensor = CLIFF_RIGHT_WHITE;
+                }
+                else if(sensor_data->cliffFrontLeftSignal >= WHITE_TAPE_MIN_SIGNAL) {
+                    result->cliff_sensor = CLIFF_FRONT_LEFT_WHITE;
+                }
+                else {
+                    result->cliff_sensor = CLIFF_LEFT_WHITE;
+                }
+                oi_setWheels(0, 0);
+                move_back_distance(sensor_data, 0.05f);
+                return ((((sum_left + sum_right) / 2.0f) * 226.2f) / 508.8f) / 1000.0f;
+            }
+
 
             float error = left_diff - right_diff;
             accumulated_error += (left_diff - right_diff);
@@ -651,7 +863,7 @@ void ramp_down(oi_t *sensor_data, float distance, int speed) {
     ramp_down_difference = sum_left - sum_right;
 
     oi_setWheels(0, 0); // Make sure wheels are not moving
-
+    return distance / 2.0f;
 
 }
 void ramp_down_left(oi_t *sensor_data, float degrees, int speed){
@@ -756,5 +968,3 @@ void ramp_down_left(oi_t *sensor_data, float degrees, int speed){
 void ramp_down_right(oi_t *sensor_data, float distance, int speed){
 
 }
-
-
