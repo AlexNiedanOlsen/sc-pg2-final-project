@@ -27,7 +27,7 @@ int total_distance = 0;
 int bumper_flag = 0;
 int cliff_flag = 0;
 
-#define BLACK_HOLE_MAX_SIGNAL 300
+#define BLACK_HOLE_MAX_SIGNAL 200
 #define WHITE_TAPE_MIN_SIGNAL 2700
 
 
