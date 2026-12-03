@@ -19,20 +19,36 @@ CONFIRMED = "#2a7de1"
 BUMP_CONFIRMED = "#8e44ad"
 BUMP_PENDING = "#c39bd3"
 
+BOMB_MIN = 0.20
+BOMB_MAX = 0.28
+BOMB = "#000000"
+
 objects = []
 current = None
 
 #called by object handler, takes each object and saves/draws it
 def addDetected(detected):
+    foundBomb = False
     for dist, angle, width in detected:
         a = math.radians(botState.angle + angle - 90)
+        bomb = BOMB_MIN <= width <= BOMB_MAX
+        foundBomb = foundBomb or bomb
         objects.append({"x": botState.x + dist * math.cos(a),
                         "y": botState.y + dist * math.sin(a),
                         "r": max(width / 2, MIN_RADIUS),
-                        "state": "pending"})
+                        "state": "pending",
+                        "bomb": bomb})
+    if foundBomb:
+        listBombs()
     if current is None:
         nextPending()
     drawAll()
+
+def listBombs():
+    bombs = [o for o in objects if o.get("bomb")]
+    console.logInfo(f"Bombs ({len(bombs)}):")
+    for i, o in enumerate(bombs, 1):
+        console.logInfo(f"  {i}. ({o['x']:.2f}, {o['y']:.2f}) m, {o['state']}")
 
 #Takes which side hit and draws the 2 estimate bump positions
 def addBump(x, y, heading, rightHit, leftHit):
@@ -73,6 +89,8 @@ def handleKey(key):
     if key == CONFIRM_KEY:
         current["state"] = "confirmed"
         console.logInfo("Object confirmed")
+        if current.get("bomb"):
+            listBombs()
     elif key == DENY_KEY:
         objects.remove(current)
         console.logInfo("Object denied and removed")
@@ -91,6 +109,8 @@ def drawAll():
         bump = obj.get("bump", False)
         if obj is current:
             fill, outline, w = CURRENT, "black", 3
+        elif obj.get("bomb"):
+            fill, outline, w = BOMB, "black", 1
         elif obj["state"] == "confirmed":
             fill, outline, w = (BUMP_CONFIRMED if bump else CONFIRMED), "black", 1
         else:
