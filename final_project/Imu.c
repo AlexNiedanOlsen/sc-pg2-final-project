@@ -1,51 +1,35 @@
 #include "imu.h"
 #include "tm4c123gh6pm.h"
 #include "Timer.h"
+#include <stdbool.h>
 
-#define I2C_TIMEOUT 50000
+// BNO055 register addresses and modes
+#define BNO055_EULER_H_LSB      0x1A
+#define BNO055_UNIT_SEL_ADDR    0x3B
+#define BNO055_OPR_MODE_ADDR    0x3D
+#define BNO055_PWR_MODE_ADDR    0x3E
+#define BNO055_MODE_CONFIG      0x00
+#define BNO055_MODE_NDOF        0x0C
+#define I2C_TIMEOUT             50000
 
-// Internal I2C Helper Functions
+// Wait for I2C1 master to finish with timeout protection
 static bool i2c1_wait_idle(void) {
     uint32_t timeout = I2C_TIMEOUT;
-    while (I2C1_MCS_R & 0x01) { // wait until not busy
+    while (I2C1_MCS_R & 0x01) {
         if (--timeout == 0) {
             return false;
         }
     }
-    if (I2C1_MCS_R & 0x02) { // check error
-        I2C1_MCS_R = 0x04;   // send STOP
+    if (I2C1_MCS_R & 0x02) {
+        I2C1_MCS_R = 0x04;
         return false;
     }
     return true;
 }
 
-void i2c1_init(void) {
-    // Initialize I2C1
-    SYSCTL_RCGCI2C_R |= 0x02;  // clock for I2C1
-    SYSCTL_RCGCGPIO_R |= 0x03; // clock for Port A and B
-
-    while ((SYSCTL_PRI2C_R & 0x02) == 0) {}  // Wait
-    while ((SYSCTL_PRGPIO_R & 0x03) == 0) {} // Wait
-
-    // Configure PA6 and PA7 for I2C1
-    GPIO_PORTA_AFSEL_R |= 0xC0; // Enable alternate functions
-    GPIO_PORTA_ODR_R |= 0x80;   // PA7 SDA
-    GPIO_PORTA_DEN_R |= 0xC0;   // digital I/O
-    GPIO_PORTA_PCTL_R = (GPIO_PORTA_PCTL_R & 0x00FFFFFF) | 0x33000000;
-
-    // Configure PB6 (RSTN) and PB7 (ADDR)
-    GPIO_PORTB_AFSEL_R &= ~0xC0;
-    GPIO_PORTB_DIR_R |= 0xC0;
-    GPIO_PORTB_DEN_R |= 0xC0;
-    GPIO_PORTB_DATA_R &= ~0x80; // ADDR = 0x28
-    GPIO_PORTB_DATA_R |= 0x40;  // Out of reset
-
-    I2C1_MCR_R = 0x10;  // Initialize I2C function
-    I2C1_MTPR_R = 0x07; // Set 100kbps
-}
-
-bool i2c1_write_byte(uint8_t slave_addr, uint8_t reg_addr, uint8_t data) {
-    I2C1_MSA_R = (slave_addr << 1) & 0xFE;
+// Write a single byte to a BNO055 register
+static bool i2c1_write_byte(uint8_t reg_addr, uint8_t data) {
+    I2C1_MSA_R = (Imu_I2C_ADDR << 1) & 0xFE;
     I2C1_MDR_R = reg_addr;
     I2C1_MCS_R = 0x03;
     if (!i2c1_wait_idle()) return false;
@@ -55,86 +39,96 @@ bool i2c1_write_byte(uint8_t slave_addr, uint8_t reg_addr, uint8_t data) {
     return i2c1_wait_idle();
 }
 
-bool i2c1_read_byte(uint8_t slave_addr, uint8_t reg_addr, uint8_t *data) {
-    I2C1_MSA_R = (slave_addr << 1) & 0xFE;
+// Read multiple consecutive bytes from the BNO055
+static bool i2c1_read_bytes(uint8_t reg_addr, uint8_t *buf, uint8_t len) {
+    if (len == 0) return false;
+
+    I2C1_MSA_R = (Imu_I2C_ADDR << 1) & 0xFE;
     I2C1_MDR_R = reg_addr;
     I2C1_MCS_R = 0x03;
     if (!i2c1_wait_idle()) return false;
 
-    I2C1_MSA_R = (slave_addr << 1) | 0x01;
-    I2C1_MCS_R = 0x07;
-    if (!i2c1_wait_idle()) return false;
+    I2C1_MSA_R = (Imu_I2C_ADDR << 1) | 0x01;
 
-    *data = (uint8_t)(I2C1_MDR_R & 0xFF); // Read byte
-    return true;
-}
+    if (len == 1) {
+        I2C1_MCS_R = 0x07;
+        if (!i2c1_wait_idle()) return false;
+        buf[0] = (uint8_t)(I2C1_MDR_R & 0xFF);
+        return true;
+    }
 
-bool i2c1_read_2bytes(uint8_t slave_addr, uint8_t reg_addr, uint8_t *lsb, uint8_t *msb) {
-    I2C1_MSA_R = (slave_addr << 1) & 0xFE;
-    I2C1_MDR_R = reg_addr;
-    I2C1_MCS_R = 0x03;
-    if (!i2c1_wait_idle()) return false;
-
-    I2C1_MSA_R = (slave_addr << 1) | 0x01;
     I2C1_MCS_R = 0x0B;
     if (!i2c1_wait_idle()) return false;
-    *lsb = (uint8_t)(I2C1_MDR_R & 0xFF); // Read LSB
+    buf[0] = (uint8_t)(I2C1_MDR_R & 0xFF);
+
+    uint8_t i;
+    for (i = 1; i < len - 1; i++) {
+        I2C1_MCS_R = 0x09;
+        if (!i2c1_wait_idle()) return false;
+        buf[i] = (uint8_t)(I2C1_MDR_R & 0xFF);
+    }
 
     I2C1_MCS_R = 0x05;
     if (!i2c1_wait_idle()) return false;
-    *msb = (uint8_t)(I2C1_MDR_R & 0xFF); // Read MSB
+    buf[len - 1] = (uint8_t)(I2C1_MDR_R & 0xFF);
 
     return true;
 }
 
-uint8_t imu_get_chip_id(void) {
-    uint8_t id = 0;
-    if (!i2c1_read_byte(BNO055_ADDR, BNO055_CHIP_ID_ADDR, &id)) {
-        return 0x00;
-    }
-    return id;
-}
+// Initialize I2C1 on PA6/PA7, control pins on PB6/PB7, and configure the BNO055
+void Imu_init(void) {
+    SYSCTL_RCGCI2C_R |= 0x02;
+    SYSCTL_RCGCGPIO_R |= 0x03;
+    while ((SYSCTL_PRI2C_R & 0x02) == 0) {}
+    while ((SYSCTL_PRGPIO_R & 0x03) == 0) {}
 
-bool imu_init(void) {
-    i2c1_init();
+    // Configure PA6 (SCL1) and PA7 (SDA1)
+    GPIO_PORTA_AFSEL_R |= 0xC0;
+    GPIO_PORTA_ODR_R |= 0x80;
+    GPIO_PORTA_DEN_R |= 0xC0;
+    GPIO_PORTA_PCTL_R = (GPIO_PORTA_PCTL_R & 0x00FFFFFF) | 0x33000000;
 
-    // Reset IMU on PB6
+    // Configure PB6 (RSTN) and PB7 (ADDR)
+    GPIO_PORTB_AFSEL_R &= ~0xC0;
+    GPIO_PORTB_DIR_R |= 0xC0;
+    GPIO_PORTB_DEN_R |= 0xC0;
+    GPIO_PORTB_DATA_R &= ~0x80;
+    GPIO_PORTB_DATA_R |= 0x40;
+
+    // Enable I2C1 master at 100 kbps
+    I2C1_MCR_R = 0x10;
+    I2C1_MTPR_R = 0x07;
+
+    // Reset and wait for BNO055 boot
     GPIO_PORTB_DATA_R &= ~0x40;
     timer_waitMillis(10);
     GPIO_PORTB_DATA_R |= 0x40;
     timer_waitMillis(650);
 
-    // Check chip ID
-    if (imu_get_chip_id() != BNO055_ID) {
-        return false;
-    }
-
-    // Imu Configuration
-    if (!i2c1_write_byte(BNO055_ADDR, BNO055_OPR_MODE_ADDR, BNO055_MODE_CONFIG)) return false;
+    // Configure BNO055 into NDOF mode
+    i2c1_write_byte(BNO055_OPR_MODE_ADDR, BNO055_MODE_CONFIG);
     timer_waitMillis(25);
-
-    // Normal power mode
-    if (!i2c1_write_byte(BNO055_ADDR, BNO055_PWR_MODE_ADDR, 0x00)) return false;
+    i2c1_write_byte(BNO055_PWR_MODE_ADDR, 0x00);
     timer_waitMillis(10);
-
-    // Set units to degrees, m/s^2, Celsius
-    if (!i2c1_write_byte(BNO055_ADDR, BNO055_UNIT_SEL_ADDR, 0x00)) return false;
+    i2c1_write_byte(BNO055_UNIT_SEL_ADDR, 0x00);
     timer_waitMillis(10);
-
-    // Set to Nine Degrees of Freedom Mode
-    if (!i2c1_write_byte(BNO055_ADDR, BNO055_OPR_MODE_ADDR, BNO055_MODE_NDOF)) return false;
+    i2c1_write_byte(BNO055_OPR_MODE_ADDR, BNO055_MODE_NDOF);
     timer_waitMillis(25);
-
-    return true;
 }
 
-float imu_get_heading(void) {
-    uint8_t lsb = 0, msb = 0;
-    if (!i2c1_read_2bytes(BNO055_ADDR, BNO055_EULER_H_LSB, &lsb, &msb)) {
-        return -1.0f;
+// Read current Euler angles (heading, roll, pitch) in degrees
+void Imu_read_euler(Imu_euler_t *euler_data) {
+    uint8_t raw[6] = {0};
+
+    if (!i2c1_read_bytes(BNO055_EULER_H_LSB, raw, 6)) {
+        return;
     }
 
-    // divide by 16
-    uint16_t raw_heading = (uint16_t)((msb << 8) | lsb);
-    return raw_heading / 16.0f;
+    uint16_t h = (uint16_t)((raw[1] << 8) | raw[0]);
+    int16_t  r = (int16_t)((raw[3] << 8) | raw[2]);
+    int16_t  p = (int16_t)((raw[5] << 8) | raw[4]);
+
+    euler_data->heading = h / 16.0f;
+    euler_data->roll    = r / 16.0f;
+    euler_data->pitch   = p / 16.0f;
 }
