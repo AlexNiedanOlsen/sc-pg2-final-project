@@ -10,14 +10,16 @@ GEN_OPTS__FLAG :=
 GEN_CMDS__FLAG := 
 
 ORDERED_OBJS += \
+"./Imu.obj" \
 "./Timer.obj" \
 "./acd.obj" \
 "./button.obj" \
 "./clean_data.obj" \
-"./count_objects.obj" \
 "./counter.obj" \
 "./lcd.obj" \
 "./main.obj" \
+"./movement.obj" \
+"./object.obj" \
 "./open_interface.obj" \
 "./ping.obj" \
 "./scan.obj" \
@@ -155,8 +157,8 @@ final_project.out: $(OBJS) $(CMD_SRCS) $(GEN_CMDS)
 # Other Targets
 clean:
 	-$(RM) $(EXE_OUTPUTS__QUOTED)
-	-$(RM) "Timer.obj" "acd.obj" "button.obj" "clean_data.obj" "count_objects.obj" "counter.obj" "lcd.obj" "main.obj" "open_interface.obj" "ping.obj" "scan.obj" "servo.obj" "tm4c123gh6pm_startup_ccs.obj" "uart_extra_help.obj" 
-	-$(RM) "Timer.d" "acd.d" "button.d" "clean_data.d" "count_objects.d" "counter.d" "lcd.d" "main.d" "open_interface.d" "ping.d" "scan.d" "servo.d" "tm4c123gh6pm_startup_ccs.d" "uart_extra_help.d" 
+	-$(RM) "Imu.obj" "Timer.obj" "acd.obj" "button.obj" "clean_data.obj" "counter.obj" "lcd.obj" "main.obj" "movement.obj" "object.obj" "open_interface.obj" "ping.obj" "scan.obj" "servo.obj" "tm4c123gh6pm_startup_ccs.obj" "uart_extra_help.obj" 
+	-$(RM) "Imu.d" "Timer.d" "acd.d" "button.d" "clean_data.d" "counter.d" "lcd.d" "main.d" "movement.d" "object.d" "open_interface.d" "ping.d" "scan.d" "servo.d" "tm4c123gh6pm_startup_ccs.d" "uart_extra_help.d" 
 	-@echo 'Finished clean'
 	-@echo ' '
 

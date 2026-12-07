@@ -16,6 +16,9 @@
 #include "adc.h"
 #include "lcd.h"
 
+volatile char uart_data = 0;
+volatile char flag = 0;
+
 static uint16_t get_sensor_flags(MoveResult result)
 {
     uint16_t flags = 0;
@@ -66,8 +69,8 @@ static void send_move_result(MoveResult result)
         uint8_t *distance_bytes = (uint8_t *)&result.distance_m;
 
         uart_sendChar('l');
-
-        for (int i = 0; i < 4; i++)
+        int i;
+        for (i = 0; i < 4; i++)
         {
             uart_sendChar((char)distance_bytes[i]);
         }

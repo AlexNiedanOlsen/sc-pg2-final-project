@@ -9,14 +9,16 @@ CMD_SRCS += \
 ../tm4c123gh6pm.cmd 
 
 C_SRCS += \
+../Imu.c \
 ../Timer.c \
 ../acd.c \
 ../button.c \
 ../clean_data.c \
-../count_objects.c \
 ../counter.c \
 ../lcd.c \
 ../main.c \
+../movement.c \
+../object.c \
 ../open_interface.c \
 ../ping.c \
 ../scan.c \
@@ -25,14 +27,16 @@ C_SRCS += \
 ../uart_extra_help.c 
 
 C_DEPS += \
+./Imu.d \
 ./Timer.d \
 ./acd.d \
 ./button.d \
 ./clean_data.d \
-./count_objects.d \
 ./counter.d \
 ./lcd.d \
 ./main.d \
+./movement.d \
+./object.d \
 ./open_interface.d \
 ./ping.d \
 ./scan.d \
@@ -41,14 +45,16 @@ C_DEPS += \
 ./uart_extra_help.d 
 
 OBJS += \
+./Imu.obj \
 ./Timer.obj \
 ./acd.obj \
 ./button.obj \
 ./clean_data.obj \
-./count_objects.obj \
 ./counter.obj \
 ./lcd.obj \
 ./main.obj \
+./movement.obj \
+./object.obj \
 ./open_interface.obj \
 ./ping.obj \
 ./scan.obj \
@@ -57,14 +63,16 @@ OBJS += \
 ./uart_extra_help.obj 
 
 OBJS__QUOTED += \
+"Imu.obj" \
 "Timer.obj" \
 "acd.obj" \
 "button.obj" \
 "clean_data.obj" \
-"count_objects.obj" \
 "counter.obj" \
 "lcd.obj" \
 "main.obj" \
+"movement.obj" \
+"object.obj" \
 "open_interface.obj" \
 "ping.obj" \
 "scan.obj" \
@@ -73,14 +81,16 @@ OBJS__QUOTED += \
 "uart_extra_help.obj" 
 
 C_DEPS__QUOTED += \
+"Imu.d" \
 "Timer.d" \
 "acd.d" \
 "button.d" \
 "clean_data.d" \
-"count_objects.d" \
 "counter.d" \
 "lcd.d" \
 "main.d" \
+"movement.d" \
+"object.d" \
 "open_interface.d" \
 "ping.d" \
 "scan.d" \
@@ -89,14 +99,16 @@ C_DEPS__QUOTED += \
 "uart_extra_help.d" 
 
 C_SRCS__QUOTED += \
+"../Imu.c" \
 "../Timer.c" \
 "../acd.c" \
 "../button.c" \
 "../clean_data.c" \
-"../count_objects.c" \
 "../counter.c" \
 "../lcd.c" \
 "../main.c" \
+"../movement.c" \
+"../object.c" \
 "../open_interface.c" \
 "../ping.c" \
 "../scan.c" \

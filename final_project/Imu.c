@@ -1,5 +1,5 @@
 #include "imu.h"
-#include "tm4c123gh6pm.h"
+#include <inc/tm4c123gh6pm.h>
 #include "Timer.h"
 #include <stdbool.h>
 
