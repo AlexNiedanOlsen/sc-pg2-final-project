@@ -59,6 +59,9 @@ def buttonInit(parent):
     return pad
 
 #Bind keys to their own fireOnce functions
+#And cycle keys to pending
 def keyInit(root):
     for k in KEYS:
         root.bind(f"<KeyPress-{k}>", lambda e, k=k: fireOnce(root, k))
+    root.bind("<Up>", lambda e: objectView.cycle(1))
+    root.bind("<Down>", lambda e: objectView.cycle(-1))
