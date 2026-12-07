@@ -139,7 +139,7 @@ static float THRESHOLD = 10;
 void clean_data(int *sensor_data_array) {
     int i;
 
-    for(i = 1; i < 90; i++) { // stops at 89 because no next next for i=90
+    for(i = 1; i < 89; i++) { // stops at 89 because no next next for i=90
         float last_point = sensor_data_array[i-1];
         float next_point = sensor_data_array[i+1];
         float next_next_point = sensor_data_array[i+2];

@@ -19,6 +19,7 @@ scan.obj: C:/ti/TivaWare_C_Series-2.2.0.295/driverlib/interrupt.h
 scan.obj: ../uart_extra_help.h
 scan.obj: ../clean_data.h
 scan.obj: ../count_objects.h
+scan.obj: ../object.h
 scan.obj: ../adc.h
 scan.obj: C:/ti/ccs1271/ccs/tools/compiler/ti-cgt-arm_20.2.7.LTS/include/stdio.h
 scan.obj: C:/ti/ccs1271/ccs/tools/compiler/ti-cgt-arm_20.2.7.LTS/include/stdarg.h
@@ -69,6 +70,8 @@ C:/ti/TivaWare_C_Series-2.2.0.295/driverlib/interrupt.h:
 ../clean_data.h:
 
 ../count_objects.h:
+
+../object.h:
 
 ../adc.h:
 

@@ -1,18 +1,15 @@
 /*
  * movement.c
  *
- *  Created on: Sep 1, 2026
- *
- *
- *
- *
+ * Created on: Sep 1, 2026
  */
 
 #include <movement.h>
-#include "open_interface.h" // Fixed include syntax
-#include <stdlib.h>         // Added for abs()
+#include "Imu.h"
+#include "uart_extra_help.h"
+#include "open_interface.h"
+#include <stdlib.h>
 #include "lcd.h"
-
 
 /*
  * Used for debugging differences in the motor encoders
@@ -29,7 +26,6 @@ int cliff_flag = 0;
 
 #define BLACK_HOLE_MAX_SIGNAL 200
 #define WHITE_TAPE_MIN_SIGNAL 2700
-
 
 // Move forward a set distance in meters
 MoveResult move_forward(oi_t *sensor_data, float distance){
@@ -74,6 +70,8 @@ MoveResult move_forward(oi_t *sensor_data, float distance){
 
 
 
+
+
     /*
     int last_left = sensor_data->leftEncoderCount;
     int last_right = sensor_data->rightEncoderCount;
@@ -108,6 +106,7 @@ MoveResult move_forward(oi_t *sensor_data, float distance){
         average_error = accumulated_error / num_cycles;
 
         error_diff = error - last_error;
+
 
 
 
@@ -250,188 +249,115 @@ void move_back_distance(oi_t *sensor_data, float distance){
 
 
 // Circumference of robot = 738.274273594mm
-// Turn left using a timed delay
 #define ROBOT_CIRCUMFERANCE 738.274273594
-void turn_left_degrees(oi_t *sensor_data, int degrees) {
-    // Total distance travled is (degrees/360) * Wheel_CIRCUMFERANCE
-    lcd_init();
-    lcd_clear();
-    float mmdistance = (degrees/360.0) * ROBOT_CIRCUMFERANCE;
 
-    float total_num_ticks = (mmdistance / 226.2) * 508.8 * .99;
+#define IMU_TURN_TOLERANCE_DEG 2.0f
+#define IMU_TURN_SPEED 30
+#define IMU_TURN_MAX_STEPS 1200
+#define IMU_TURN_STEP_MS 10
 
-    oi_update(sensor_data);
-    int last_left = sensor_data->leftEncoderCount;
-    int last_right = sensor_data->rightEncoderCount;
-    int sum_left = 0;
-    int sum_right = 0;
-    float left_diff = 0;
-    float right_diff = 0;
+static int imu_initialized = 0;
 
-    // used to sum up all of the error
-    int num_cycles = 1;
-    float accumulated_error = 0;
-    float error_diff = 0;
-    float last_error = 0;
-
-    int left_speed;
-    int right_speed;
-
-    // Only want to go 8/10 of the circumferance then want to ramp down
-    while (((sum_left + sum_right) / 2.0) < (total_num_ticks * .8)) {
-        oi_update(sensor_data);
-
-        left_diff = sensor_data->leftEncoderCount - last_left;
-        right_diff = sensor_data->rightEncoderCount - last_right;
-
-        last_left = sensor_data->leftEncoderCount;
-        last_right = sensor_data->rightEncoderCount;
-
-        // Total distance
-        sum_left += abs(left_diff);
-        sum_right += abs(right_diff);
-
-        float error = sum_left - sum_right;
-        accumulated_error += error;
-        // if the average error is - then right is faster
-        // if the average error is + then left is faster
-
-
-        error_diff = error - last_error;
-
-        // constants that terms are multipled by
-        float Kp = 1;
-        float Ki = .1; // don't go above 1.1 otherwise there is integral winding
-        float Kd = .6;
-        float multiply_factor = (error * Kp) + (accumulated_error * Ki) + (error_diff * Kd); // When just right/left it still goes to the right a little
-
-        lcd_printf("Steady Speed\nLeft: %d \nRight: %d", sum_left, sum_right);
-
-
-        left_speed = -30 + (int)multiply_factor;
-        right_speed = 30 + (int)multiply_factor;
-
-        // Make sure the speed doesn't go above 100 or below 0
-        if(left_speed < -70) {
-            left_speed = -70;
-        }
-        if(left_speed > 0) {
-            left_speed = -10;
-        }
-        if(right_speed > 70) {
-            right_speed = 70;
-        }
-        if(right_speed < 0) {
-            right_speed = 10;
-        }
-
-        oi_setWheels(right_speed, left_speed);
-
-        last_error = error;
-
-        last_left = sensor_data->leftEncoderCount;
-        last_right = sensor_data->rightEncoderCount;
-
-        num_cycles += 1;
-
-
+static float normalize_heading(float heading)
+{
+    while (heading < 0.0f) {
+        heading += 360.0f;
     }
-    ramp_down_left(sensor_data, degrees * .2, 30);
-
-
-    oi_setWheels(0, 0);
+    while (heading >= 360.0f) {
+        heading -= 360.0f;
+    }
+    return heading;
 }
 
+static float heading_error(float target, float current)
+{
+    float error = normalize_heading(target) - normalize_heading(current);
 
-// Turn right using a timed delay
-void turn_right_degrees(oi_t *sensor_data, int degrees) {
-    // Total distance travled is (degrees/360) * Wheel_CIRCUMFERANCE
-        lcd_init();
-        lcd_clear();
-        float mmdistance = (degrees/360.0) * ROBOT_CIRCUMFERANCE;
+    while (error > 180.0f) {
+        error -= 360.0f;
+    }
+    while (error < -180.0f) {
+        error += 360.0f;
+    }
 
-        float total_num_ticks = (mmdistance / 226.2) * 508.8;
+    return error;
+}
 
-        oi_update(sensor_data);
-        int last_left = sensor_data->leftEncoderCount;
-        int last_right = sensor_data->rightEncoderCount;
-        int sum_left = 0;
-        int sum_right = 0;
-        float left_diff = 0;
-        float right_diff = 0;
+static void send_heading_to_gui(float heading)
+{
+    union {
+        float value;
+        unsigned char bytes[sizeof(float)];
+    } packet;
+    unsigned int i;
 
-        // used to sum up all of the error
-        int num_cycles = 1;
-        float accumulated_error = 0;
-        float error_diff = 0;
-        float last_error = 0;
+    packet.value = normalize_heading(heading);
 
-        int left_speed;
-        int right_speed;
+    // Packet format: one 'H' byte followed by a 4-byte float.
+    uart_sendChar('H');
 
-        // Only want to go 9/10 of the circumferance then want to ramp down
-        while (((sum_left + sum_right) / 2.0) < total_num_ticks) {
-            oi_update(sensor_data);
+    for (i = 0; i < sizeof(float); i++) {
+        uart_sendChar((char)packet.bytes[i]);
+    }
+}
 
-            left_diff = sensor_data->leftEncoderCount - last_left;
-            right_diff = sensor_data->rightEncoderCount - last_right;
+static void turn_by_imu_heading(oi_t *sensor_data, float degrees)
+{
+    Imu_euler_t euler;
+    float start_heading;
+    float target_heading;
+    float error;
+    int step;
 
-            last_left = sensor_data->leftEncoderCount;
-            last_right = sensor_data->rightEncoderCount;
+    if (!imu_initialized) {
+        Imu_init();
+        imu_initialized = 1;
+        timer_waitMillis(50);
+    }
 
-            // Total distance
-            sum_left += abs(left_diff);
-            sum_right += abs(right_diff);
+    euler.heading = 0.0f;
+    Imu_read_euler(&euler);
 
-            float error = sum_left - sum_right;
-            accumulated_error += error;
-            // if the average error is - then right is faster
-            // if the average error is + then left is faster
+    start_heading = normalize_heading(euler.heading);
+    target_heading = normalize_heading(start_heading + degrees);
 
+    for (step = 0; step < IMU_TURN_MAX_STEPS; step++) {
+        Imu_read_euler(&euler);
+        error = heading_error(target_heading, euler.heading);
 
-            error_diff = error - last_error;
-
-            // constants that terms are multipled by
-            float Kp = 1;
-            float Ki = .1; // don't go above 1.1 otherwise there is integral winding
-            float Kd = .6;
-            float multiply_factor = (error * Kp) + (accumulated_error * Ki) + (error_diff * Kd); // When just right/left it still goes to the right a little
-
-            lcd_printf("Steady Speed\nLeft: %d \nRight: %d", sum_left, sum_right);
-
-
-            left_speed = 30 - (int)multiply_factor;
-            right_speed = -30 - (int)multiply_factor;
-
-            // Make sure the speed doesn't go above 100 or below 0
-            if(left_speed > 70) {
-                left_speed = 70;
-            }
-            if(left_speed < 0) {
-                left_speed = 10;
-            }
-            if(right_speed < -70) {
-                right_speed = -70;
-            }
-            if(right_speed > 0) {
-                right_speed = -10;
-            }
-
-            oi_setWheels(right_speed, left_speed);
-
-            last_error = error;
-
-            last_left = sensor_data->leftEncoderCount;
-            last_right = sensor_data->rightEncoderCount;
-
-            num_cycles += 1;
-
-
+        if (fabsf(error) <= IMU_TURN_TOLERANCE_DEG) {
+            break;
         }
 
+        if (degrees > 0.0f) {
+            // Right turn
+            oi_setWheels(-IMU_TURN_SPEED, IMU_TURN_SPEED);
+        } else {
+            // Left turn
+            oi_setWheels(IMU_TURN_SPEED, -IMU_TURN_SPEED);
+        }
 
+        timer_waitMillis(IMU_TURN_STEP_MS);
+    }
 
-        oi_setWheels(0, 0);
+    oi_setWheels(0, 0);
+    timer_waitMillis(100);
+
+    // Refresh encoders so forward ramp-up starts from the post-turn readings.
+    oi_update(sensor_data);
+
+    Imu_read_euler(&euler);
+    send_heading_to_gui(euler.heading);
+}
+
+void turn_left_degrees(oi_t *sensor_data, int degrees)
+{
+    turn_by_imu_heading(sensor_data, -(float)degrees);
+}
+
+void turn_right_degrees(oi_t *sensor_data, int degrees)
+{
+    turn_by_imu_heading(sensor_data, (float)degrees);
 }
 
 
@@ -817,7 +743,6 @@ float ramp_down(oi_t *sensor_data, float distance, int speed, MoveResult *result
             average_error = accumulated_error / num_cycles;
 
             error_diff = error - last_error;
-
 
 
 

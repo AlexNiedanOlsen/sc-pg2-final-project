@@ -1,15 +1,16 @@
 #include "object.h"
 #include "uart_extra_help.h"
-#include <string.h>
+
 #include <stdint.h>
+#include <string.h>
 
 #define MAX_OBJECTS 15
-#define SCAN_VALUES 90
+#define SCAN_VALUES 91
 
 static object_data object_memory[MAX_OBJECTS];
 static int object_count;
 
-/* Send a sequence of bytes through the existing UART character function. */
+/* Send a sequence of bytes through the UART. */
 static void uart_send_bytes(const unsigned char *data, unsigned int length)
 {
     unsigned int i;
@@ -46,33 +47,35 @@ void send_scan_data(float scan_data[SCAN_VALUES])
     uart_send_bytes(&end_command, 1);
 }
 
+/*
+ * GUI packet format:
+ *   'O'
+ *   one-byte object count
+ *   newline separator
+ *   For each object:
+ *       float distance in meters
+ *       one-byte angle in degrees
+ *       float width in meters
+ *       newline separator
+ */
 void send_object_data(void)
 {
-    unsigned char buffer[1 + (MAX_OBJECTS * 12)];
-    unsigned char object_command = '0';
-    unsigned char end_command = 'o';
-    int index = 1;
+    unsigned char separator = '\n';
     int i;
-    uint32_t angle;
 
-    uart_send_bytes(&object_command, 1);
-
-    buffer[0] = (unsigned char)object_count;
+    uart_sendChar('O');
+    uart_sendChar((char)object_count);
+    uart_sendChar((char)separator);
 
     for (i = 0; i < object_count; i++) {
-        memcpy(&buffer[index], &object_memory[i].distance, sizeof(float));
-        index += sizeof(float);
+        float distance_m = object_memory[i].distance / 100.0f;
+        float width_m = object_memory[i].width / 100.0f;
 
-        angle = (uint32_t)object_memory[i].angle;
-        memcpy(&buffer[index], &angle, sizeof(uint32_t));
-        index += sizeof(uint32_t);
-
-        memcpy(&buffer[index], &object_memory[i].width, sizeof(float));
-        index += sizeof(float);
+        uart_send_bytes((const unsigned char *)&distance_m, sizeof(float));
+        uart_sendChar((char)object_memory[i].angle);
+        uart_send_bytes((const unsigned char *)&width_m, sizeof(float));
+        uart_sendChar((char)separator);
     }
-
-    uart_send_bytes(buffer, (unsigned int)index);
-    uart_send_bytes(&end_command, 1);
 }
 
 void send_movement_status(int hit_object, unsigned char extra_six_bits)
@@ -90,7 +93,7 @@ void send_movement_status(int hit_object, unsigned char extra_six_bits)
         uart_send_bytes(&extra_six_bits, 1);
     } else {
         command = 'k';
-        uart_send_bytes(&command, 1);
+        uart_sendChar((char)command);
     }
 }
 
@@ -98,6 +101,6 @@ void send_distance_traveled(float distance)
 {
     unsigned char command = 'D';
 
-    uart_send_bytes(&command, 1);
+    uart_sendChar((char)command);
     uart_send_bytes((const unsigned char *)&distance, sizeof(float));
 }
