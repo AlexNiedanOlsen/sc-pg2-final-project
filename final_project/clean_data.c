@@ -23,39 +23,85 @@
 
 // Helper to rescan the center of a detected object, compute width, and save to object.c
 static void record_detected_object(int angle, int current_obj_width,
-                                   float *smallest, int *smallest_angle, float *smallest_distance) {
-    int center_angle = angle - (current_obj_width / 2);
-
-    // Re-scan object center 5 times for accurate distance
-    turn_to(center_angle);
-    timer_waitMillis(250);
-    float rescan_sum = 0.0f;
+                                   float *smallest, int *smallest_angle,
+                                   float *smallest_distance)
+{
+    static int ping_initialized = 0;
+    const int offsets[5] = {0, -2, 2, -4, 4};
+    int center_angle;
+    int ping_angle;
     int j;
-    for (j = 0; j < 5; j++) {
-        timer_waitMillis(50);
-        // Swap scan_IR(center_angle) with ping_getDistance() if PING is calibrated
-        rescan_sum += scan_IR(center_angle);
+    float ping_distance;
+    float best_ping_distance = 10000.0f;
+    float refined_distance;
+    float rescan_sum = 0.0f;
+    float linear_width;
+    double radians;
+    bool is_small;
+    char obj_line[64];
+
+    center_angle = angle - (current_obj_width / 2);
+
+    if (!ping_initialized) {
+        ping_init();
+        ping_initialized = 1;
     }
-    float refined_distance = rescan_sum / 5.0f;
 
-    double radians = current_obj_width * (3.14159 / 180.0);
-    float linear_width = 2.0f * refined_distance * sin(radians / 2.0);
+    for (j = 0; j < 5; j++) {
+        ping_angle = center_angle + offsets[j];
 
-    // Classify as small vs. large and save to object_memory
-    bool is_small = (linear_width < SMALL_OBJ_THRESHOLD);
-    add_object_data(refined_distance, (unsigned char)center_angle, linear_width);
+        if (ping_angle < 0 || ping_angle > 180) {
+            continue;
+        }
 
-    // Track smallest object for return value
+        turn_to(ping_angle);
+        timer_waitMillis(75);
+        ping_distance = get_ping_cm();
+
+        if (ping_distance > 0.5f &&
+            ping_distance < 60.0f &&
+            ping_distance < best_ping_distance) {
+            best_ping_distance = ping_distance;
+        }
+
+        // Give the previous echo time to clear.
+        timer_waitMillis(50);
+    }
+
+    if (best_ping_distance < 10000.0f) {
+        refined_distance = best_ping_distance;
+    } else {
+        // Fall back to IR if every ping misses.
+        turn_to(center_angle);
+        timer_waitMillis(100);
+
+        for (j = 0; j < 5; j++) {
+            timer_waitMillis(50);
+            rescan_sum += scan_IR(center_angle);
+        }
+
+        refined_distance = rescan_sum / 5.0f;
+    }
+
+    radians = current_obj_width * (3.14159 / 180.0);
+    linear_width = 2.0f * refined_distance * sin(radians / 2.0);
+
+    is_small = (linear_width < SMALL_OBJ_THRESHOLD);
+    add_object_data(refined_distance,
+                    (unsigned char)center_angle,
+                    linear_width);
+
     if (linear_width < *smallest) {
         *smallest = linear_width;
         *smallest_angle = center_angle;
         *smallest_distance = refined_distance;
     }
 
-    // Print object classification over UART for debugging
-    char obj_line[64];
-    snprintf(obj_line, sizeof(obj_line), "%s Object -> Angle: %d, Dist: %.1f cm, Width: %.1f cm\n\r",
-             is_small ? "SMALL" : "LARGE", center_angle, refined_distance, linear_width);
+    snprintf(obj_line, sizeof(obj_line),
+             "%s Object -> Angle: %d, Dist: %.1f cm, Width: %.1f cm\n\r",
+             is_small ? "SMALL" : "LARGE",
+             center_angle, refined_distance, linear_width);
+
     for (j = 0; obj_line[j] != '\0'; j++) {
         uart_sendChar(obj_line[j]);
     }

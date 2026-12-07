@@ -35,8 +35,8 @@ int scan(float *smallest_distance, char mode)
     int i;
     int j;
     int smallest_angle = 0;
+    float smallest_object_distance = 0.0f;
 
-    // Give the servo time to reach 0 degrees.
     turn_to(0);
     timer_waitMillis(1000);
 
@@ -46,17 +46,15 @@ int scan(float *smallest_distance, char mode)
 
         timer_waitMillis(10);
         turn_to(i);
-
         distance = scan_IR(i);
         sensor_data_array[i / 2] = distance;
-
         timer_waitMillis(100);
     }
 
     clean_data(sensor_data_array);
 
     if (mode == 'M') {
-        // Send each cleaned distance in centimeters, one per line.
+        // Send the scan readings to the GUI plot.
         for (i = 0; i <= 180; i += 2) {
             char line[20];
 
@@ -67,13 +65,9 @@ int scan(float *smallest_distance, char mode)
             }
         }
 
-        // Detect objects from the readings already collected, then send them.
-        {
-            float smallest_distance = 0.0f;
-
-            get_num_objects(sensor_data_array, &smallest_distance);
-            send_object_data();
-        }
+        // Detect objects from this scan and send their data once.
+        get_num_objects(sensor_data_array, &smallest_object_distance);
+        send_object_data();
     }
     else if (mode == 'T') {
         smallest_angle = get_num_objects(sensor_data_array, smallest_distance);
