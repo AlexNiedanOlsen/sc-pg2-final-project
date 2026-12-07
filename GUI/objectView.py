@@ -19,22 +19,37 @@ CONFIRMED = "#2a7de1"
 BUMP_CONFIRMED = "#8e44ad"
 BUMP_PENDING = "#c39bd3"
 
-BOMB_MIN = 0.20
-BOMB_MAX = 0.28
+BOMB_MIN = 0.03
+BOMB_MAX = 0.09
 BOMB = "#000000"
 
 objects = []
 current = None
 
+#Move between the selected pending objects
+def cycle(step):
+    global current
+    pending = [o for o in objects if o["state"] == "pending"]
+    if len(pending) < 2:
+        return
+    i = next((k for k, o in enumerate(pending) if o is current), 0)
+    current = pending[(i + step) % len(pending)]
+    console.logInfo(f"Object {(i + step) % len(pending) + 1} of {len(pending)}: "
+                    f"({current['x']:.2f}, {current['y']:.2f}) m")
+    drawAll()
+
 #called by object handler, takes each object and saves/draws it
 def addDetected(detected):
+    h = math.radians(botState.angle)
+    sx = botState.x + mapView.SCANNER_OFFSET * math.cos(h)
+    sy = botState.y + mapView.SCANNER_OFFSET * math.sin(h)
     foundBomb = False
     for dist, angle, width in detected:
         a = math.radians(botState.angle + angle - 90)
         bomb = BOMB_MIN <= width <= BOMB_MAX
         foundBomb = foundBomb or bomb
-        objects.append({"x": botState.x + dist * math.cos(a),
-                        "y": botState.y + dist * math.sin(a),
+        objects.append({"x": sx + dist * math.cos(a),
+                        "y": sy + dist * math.sin(a),
                         "r": max(width / 2, MIN_RADIUS),
                         "state": "pending",
                         "bomb": bomb})
@@ -71,12 +86,17 @@ def addBump(x, y, heading, rightHit, leftHit):
     drawAll()
 
 #pickes the next object to review
-def nextPending():
+def nextPending(start = 0):
     global current
     current = None
+    n = len(objects)
+    for k in range(n):
+        o = objects[(start + k) % n]
+        if o["state"] == "pending":
+            current = o
+            break
     pending = [o for o in objects if o["state"] == "pending"]
-    if pending:
-        current = pending[0]
+    if current is not None:
         console.logInfo(f"Object at ({current['x']:.2f}, {current['y']:.2f}) m: "
                         f"{CONFIRM_KEY} = confirm, {DENY_KEY} = deny ({len(pending)} left)")
     elif objects:
@@ -84,19 +104,23 @@ def nextPending():
 
 #Once a q or e is taken, removes or accepts an object
 def handleKey(key):
+    global current
     if current is None:
         return False
+    idx = next(k for k, o in enumerate(objects) if o is current)
     if key == CONFIRM_KEY:
         current["state"] = "confirmed"
         console.logInfo("Object confirmed")
         if current.get("bomb"):
             listBombs()
+        start = idx + 1
     elif key == DENY_KEY:
-        objects.remove(current)
+        objects.pop(idx)
         console.logInfo("Object denied and removed")
+        start = idx
     else:
         return False
-    nextPending()
+    nextPending(start)
     drawAll()
     return True
 
