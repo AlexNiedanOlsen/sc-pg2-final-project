@@ -62,7 +62,9 @@ float ramp_up(oi_t *sensor_data, float distance_m, int speed, MoveResult *result
 float ramp_down(oi_t *sensor_data, float distance_m, int speed, MoveResult *result);
 Bumper detect_collision(oi_t *sensor_data);
 CliffSensor detect_cliff(oi_t *sensor_data);
+/*
 void ramp_down_left(oi_t *sensor_data, float degrees, int speed);
 void ramp_down_right(oi_t *sensor_data, float distance_m, int speed);
+*/
 
 #endif /* MOVEMENT_H_ */

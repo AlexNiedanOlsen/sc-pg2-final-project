@@ -1,4 +1,4 @@
-/*
+/* Alex Niedan-Olsen
  * movement.c
  *
  * Created on: Sep 1, 2026
@@ -250,15 +250,15 @@ void move_back_distance(oi_t *sensor_data, float distance){
 
 // Circumference of robot = 738.274273594mm
 #define ROBOT_CIRCUMFERANCE 738.274273594
-
+// Datasheet specifies error for gyro between 1 and 3 percent
 #define IMU_TURN_TOLERANCE_DEG 2.0f
 #define IMU_TURN_SPEED 30
 #define IMU_TURN_MAX_STEPS 1200
-#define IMU_TURN_STEP_MS 10
 
 static int imu_initialized = 0;
 
-static float normalize_heading(float heading)
+// We want the heading to be between 0 and 360 degrees
+static float clamp_heading(float heading)
 {
     while (heading < 0.0f) {
         heading += 360.0f;
@@ -269,9 +269,10 @@ static float normalize_heading(float heading)
     return heading;
 }
 
+// we need to know error to be able to send heading to the gui
 static float heading_error(float target, float current)
 {
-    float error = normalize_heading(target) - normalize_heading(current);
+    float error = clamp_heading(target) - clamp_heading(current);
 
     while (error > 180.0f) {
         error -= 360.0f;
@@ -283,48 +284,57 @@ static float heading_error(float target, float current)
     return error;
 }
 
+// When turning we want to send the heading to the gui so we know how much we actually turned
 static void send_heading_to_gui(float heading)
 {
+    // We need to send each byte of the value so it makes sense to use union
     union {
         float value;
-        unsigned char bytes[sizeof(float)];
+        unsigned char bytes[4];
     } packet;
-    unsigned int i;
+    int i;
 
-    packet.value = normalize_heading(heading);
+    packet.value = clamp_heading(heading);
 
-    // Packet format: one 'H' byte followed by a 4-byte float.
+    // the packet format is one 'H' byte followed by a 4-byte float.
     uart_sendChar('H');
 
-    for (i = 0; i < sizeof(float); i++) {
+    for (i = 0; i < 4; i++) {
         uart_sendChar((char)packet.bytes[i]);
     }
 }
 
+// Helper function that is used to turn the bot but uses the data on the IMU instead of encoder values
 static void turn_by_imu_heading(oi_t *sensor_data, float degrees)
 {
+    // Need to initialize all of the variables
     Imu_euler_t euler;
     float start_heading;
     float target_heading;
     float error;
     int step;
 
+    // Check to see if the IMU got initialized
     if (!imu_initialized) {
         Imu_init();
         imu_initialized = 1;
+        // Need to wait some time after initializing imu according to datasheet
         timer_waitMillis(50);
     }
 
     euler.heading = 0.0f;
     Imu_read_euler(&euler);
 
-    start_heading = normalize_heading(euler.heading);
-    target_heading = normalize_heading(start_heading + degrees);
+    start_heading = clamp_heading(euler.heading);
+    target_heading = clamp_heading(start_heading + degrees);
 
     for (step = 0; step < IMU_TURN_MAX_STEPS; step++) {
+
         Imu_read_euler(&euler);
         error = heading_error(target_heading, euler.heading);
 
+
+        // If we have turned within the tolerance
         if (fabsf(error) <= IMU_TURN_TOLERANCE_DEG) {
             break;
         }
@@ -337,15 +347,17 @@ static void turn_by_imu_heading(oi_t *sensor_data, float degrees)
             oi_setWheels(IMU_TURN_SPEED, -IMU_TURN_SPEED);
         }
 
-        timer_waitMillis(IMU_TURN_STEP_MS);
+        timer_waitMillis(10);
     }
 
     oi_setWheels(0, 0);
     timer_waitMillis(100);
 
-    // Refresh encoders so forward ramp-up starts from the post-turn readings.
+    // Refresh encoders so forward ramp-up starts from the post-turn readings
+    // Before this movement after turn would be off because of the saved encoder values
     oi_update(sensor_data);
 
+    // Read the final heading and send it to the GUI so it can
     Imu_read_euler(&euler);
     send_heading_to_gui(euler.heading);
 }
@@ -383,34 +395,25 @@ Bumper detect_collision(oi_t *sensor_data) {
     return BUMPER_NONE;
 }
 
+// Return where the cliff is and if it's a hole or a boundary
 CliffSensor detect_cliff(oi_t *sensor_data) {
     oi_update(sensor_data);
 
     if(sensor_data->cliffFrontRightSignal <= BLACK_HOLE_MAX_SIGNAL) {
         return CLIFF_FRONT_RIGHT_HOLE;
-    }
-    else if(sensor_data->cliffFrontRightSignal >= WHITE_TAPE_MIN_SIGNAL) {
+    } else if(sensor_data->cliffFrontRightSignal >= WHITE_TAPE_MIN_SIGNAL) {
         return CLIFF_FRONT_RIGHT_WHITE;
-    }
-
-    if(sensor_data->cliffRightSignal <= BLACK_HOLE_MAX_SIGNAL) {
+    } if(sensor_data->cliffRightSignal <= BLACK_HOLE_MAX_SIGNAL) {
         return CLIFF_RIGHT_HOLE;
-    }
-    else if(sensor_data->cliffRightSignal >= WHITE_TAPE_MIN_SIGNAL) {
+    } else if(sensor_data->cliffRightSignal >= WHITE_TAPE_MIN_SIGNAL) {
         return CLIFF_RIGHT_WHITE;
-    }
-
-    if(sensor_data->cliffFrontLeftSignal <= BLACK_HOLE_MAX_SIGNAL) {
+    } if(sensor_data->cliffFrontLeftSignal <= BLACK_HOLE_MAX_SIGNAL) {
         return CLIFF_FRONT_LEFT_HOLE;
-    }
-    else if(sensor_data->cliffFrontLeftSignal >= WHITE_TAPE_MIN_SIGNAL) {
+    } else if(sensor_data->cliffFrontLeftSignal >= WHITE_TAPE_MIN_SIGNAL) {
         return CLIFF_FRONT_LEFT_WHITE;
-    }
-
-    if(sensor_data->cliffLeftSignal <= BLACK_HOLE_MAX_SIGNAL) {
+    } if(sensor_data->cliffLeftSignal <= BLACK_HOLE_MAX_SIGNAL) {
         return CLIFF_LEFT_HOLE;
-    }
-    else if(sensor_data->cliffLeftSignal >= WHITE_TAPE_MIN_SIGNAL) {
+    } else if(sensor_data->cliffLeftSignal >= WHITE_TAPE_MIN_SIGNAL) {
         return CLIFF_LEFT_WHITE;
     }
 
@@ -476,7 +479,7 @@ float ramp_up(oi_t *sensor_data, float distance, int speed, MoveResult *result){
             sum_left += left_diff;
             sum_right += right_diff;
 
-            // If we ran into something or into boundry, move back .05m, set the corresponding result and return.
+            // If we ran into something or into boundry, move back .05m, set the corresponding result and return
             if(sensor_data->bumpLeft || sensor_data->bumpRight) {
                 result->status = MOVE_HIT_OBJECT;
                 if(sensor_data->bumpLeft && sensor_data->bumpRight) {
@@ -493,23 +496,21 @@ float ramp_up(oi_t *sensor_data, float distance, int speed, MoveResult *result){
                 return ((((sum_left + sum_right) / 2.0f) * 226.2f) / 508.8f) / 1000.0f;
             }
 
-            // A low cliff signal indicates the black square / hole.
+            // A low cliff signals means hole
             if(sensor_data->cliffFrontRightSignal <= BLACK_HOLE_MAX_SIGNAL ||
                sensor_data->cliffRightSignal <= BLACK_HOLE_MAX_SIGNAL ||
                sensor_data->cliffFrontLeftSignal <= BLACK_HOLE_MAX_SIGNAL ||
                sensor_data->cliffLeftSignal <= BLACK_HOLE_MAX_SIGNAL) {
                 result->status = MOVE_HIT_BLACK_HOLE;
+                // Will send the cliff flag to the GUI
                 cliff_flag = 1;
                 if(sensor_data->cliffFrontRightSignal <= BLACK_HOLE_MAX_SIGNAL) {
                     result->cliff_sensor = CLIFF_FRONT_RIGHT_HOLE;
-                }
-                else if(sensor_data->cliffRightSignal <= BLACK_HOLE_MAX_SIGNAL) {
+                } else if(sensor_data->cliffRightSignal <= BLACK_HOLE_MAX_SIGNAL) {
                     result->cliff_sensor = CLIFF_RIGHT_HOLE;
-                }
-                else if(sensor_data->cliffFrontLeftSignal <= BLACK_HOLE_MAX_SIGNAL) {
+                } else if(sensor_data->cliffFrontLeftSignal <= BLACK_HOLE_MAX_SIGNAL) {
                     result->cliff_sensor = CLIFF_FRONT_LEFT_HOLE;
-                }
-                else {
+                } else {
                     result->cliff_sensor = CLIFF_LEFT_HOLE;
                 }
                 oi_setWheels(0, 0);
@@ -526,14 +527,11 @@ float ramp_up(oi_t *sensor_data, float distance, int speed, MoveResult *result){
                 cliff_flag = 1;
                 if(sensor_data->cliffFrontRightSignal >= WHITE_TAPE_MIN_SIGNAL) {
                     result->cliff_sensor = CLIFF_FRONT_RIGHT_WHITE;
-                }
-                else if(sensor_data->cliffRightSignal >= WHITE_TAPE_MIN_SIGNAL) {
+                } else if(sensor_data->cliffRightSignal >= WHITE_TAPE_MIN_SIGNAL) {
                     result->cliff_sensor = CLIFF_RIGHT_WHITE;
-                }
-                else if(sensor_data->cliffFrontLeftSignal >= WHITE_TAPE_MIN_SIGNAL) {
+                } else if(sensor_data->cliffFrontLeftSignal >= WHITE_TAPE_MIN_SIGNAL) {
                     result->cliff_sensor = CLIFF_FRONT_LEFT_WHITE;
-                }
-                else {
+                } else {
                     result->cliff_sensor = CLIFF_LEFT_WHITE;
                 }
                 oi_setWheels(0, 0);
@@ -652,7 +650,7 @@ float ramp_down(oi_t *sensor_data, float distance, int speed, MoveResult *result
 
     // ramp down the speed 6 times
     int i;
-    int current_speed = speed; // Speed that will be used to track current speed
+    int current_speed = speed; // Speed that will be used to track current speead
     for(i = 5; i > 0; i--) {
         current_speed -= speed_interval;
         oi_setWheels(current_speed, current_speed);
@@ -791,6 +789,8 @@ float ramp_down(oi_t *sensor_data, float distance, int speed, MoveResult *result
     return distance / 2.0f;
 
 }
+// Never Used
+/*
 void ramp_down_left(oi_t *sensor_data, float degrees, int speed){
     // Total distance travled is (degrees/360) * Wheel_CIRCUMFERANCE
     lcd_init();
@@ -893,3 +893,4 @@ void ramp_down_left(oi_t *sensor_data, float degrees, int speed){
 void ramp_down_right(oi_t *sensor_data, float distance, int speed){
 
 }
+*/
