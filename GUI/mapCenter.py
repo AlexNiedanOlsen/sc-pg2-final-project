@@ -5,6 +5,8 @@ import objectView
 import trailView
 
 #Handles Q press to recenter the map by listing all 
+#Braden Kubichek
+
 #x and y and going into the middle of the min and max
 def recenter():
     xs, ys = [], []
