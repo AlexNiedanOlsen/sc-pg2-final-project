@@ -1,6 +1,7 @@
 import mapView
 
 #Draws the trail behind the bot
+#Braden Kubichek
 
 points = []
 
