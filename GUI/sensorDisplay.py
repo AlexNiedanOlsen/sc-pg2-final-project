@@ -1,6 +1,7 @@
 import tkinter as tk
 
 #Draws the sensor hud
+#Braden Kubichek
 
 SIZE = 240
 IDLE = "#cccccc"
