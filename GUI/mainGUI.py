@@ -10,6 +10,8 @@ import botState
 import objectView
 import cliffView
 
+#Braden Kubichek
+
 
 root = tk.Tk()
 root.title("CyBot")
