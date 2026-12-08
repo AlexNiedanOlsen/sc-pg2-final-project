@@ -1,6 +1,7 @@
 # Author: Phillip Jones (phjones@iastate.edu)
 # Date: 07/12/2023
 # Description: Simple "Echo" server, or "Chat" server example
+# Edited by Braden Kubichek
 
 # General Python tutorials (W3schools):  https://www.w3schools.com/python/
 
