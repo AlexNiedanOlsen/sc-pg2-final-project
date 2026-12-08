@@ -2,6 +2,7 @@ import tkinter as tk
 import math
 
 #Handles the drawig to the map
+#Braden Kubichek
 
 MAP_START = 600
 MAP_METERS = 4
