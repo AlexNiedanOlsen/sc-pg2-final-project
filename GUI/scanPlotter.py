@@ -3,6 +3,7 @@ from matplotlib.figure import Figure
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 
 #Draws the plot, and adds points
+#Braden Kubichek
 
 ANGLE_SIZE = 2
 
