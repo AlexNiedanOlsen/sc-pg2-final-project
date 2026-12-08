@@ -2,7 +2,7 @@
 *object.c
 *
 *Crreated November 18, 2026
-*Author: Kai Gasparovich
+*Author: Kai Gus
 */
 
 #include "object.h"
