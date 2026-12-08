@@ -2,6 +2,7 @@ import math
 import mapView
 
 #Creates and stores cliff dots to be drawn
+#Braden Kubichek
 
 CLIFF_ANGLES = {
     "BRCliff": 22.5,
