@@ -21,7 +21,7 @@ BUMP_CONFIRMED = "#8e44ad"
 BUMP_PENDING = "#c39bd3"
 
 BOMB_MIN = 0.03
-BOMB_MAX = 0.09
+BOMB_MAX = 0.068
 BOMB = "#000000"
 
 objects = []

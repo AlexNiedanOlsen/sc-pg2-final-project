@@ -67,7 +67,7 @@ def handleLine(line):
 
     elif scanning:
         try:
-            scanPlotter.add_point(float(line) / 100.0)
+            scanPlotter.add_point(float(line) / 50.0)
         except ValueError:
             console.logInfo(f"Unexpected scan value: {line}")
 

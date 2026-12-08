@@ -170,10 +170,12 @@ MoveResult move_forward(oi_t *sensor_data, float distance){
 
     // The ramp functions return forward distance. Subtract the backup once.
     if(result.status != MOVE_COMPLETE) {
-        result.distance_m -= 0.05f;
+        result.distance_m -= 0.02f;
+        /*
         if(result.distance_m < 0.0f) {
             result.distance_m = 0.0f;
         }
+        */
     }
 
     oi_setWheels(0, 0);
@@ -196,7 +198,7 @@ MoveResult move_forward(oi_t *sensor_data, float distance){
 
 // Move backward a set distance in meters
 // Same as move forward but negative
-void move_back_distance(oi_t *sensor_data, float distance){
+void move_back_distance(oi_t *sensor_data, float distance) {
     int mmdistance = distance * 500 * 2;
 
 
@@ -258,8 +260,7 @@ void move_back_distance(oi_t *sensor_data, float distance){
 static int imu_initialized = 0;
 
 // We want the heading to be between 0 and 360 degrees
-static float clamp_heading(float heading)
-{
+static float clamp_heading(float heading) {
     while (heading < 0.0f) {
         heading += 360.0f;
     }
@@ -270,8 +271,7 @@ static float clamp_heading(float heading)
 }
 
 // we need to know error to be able to send heading to the gui
-static float heading_error(float target, float current)
-{
+static float heading_error(float target, float current) {
     float error = clamp_heading(target) - clamp_heading(current);
 
     while (error > 180.0f) {
@@ -285,8 +285,7 @@ static float heading_error(float target, float current)
 }
 
 // When turning we want to send the heading to the gui so we know how much we actually turned
-static void send_heading_to_gui(float heading)
-{
+static void send_heading_to_gui(float heading) {
     // We need to send each byte of the value so it makes sense to use union
     union {
         float value;
@@ -305,8 +304,7 @@ static void send_heading_to_gui(float heading)
 }
 
 // Helper function that is used to turn the bot but uses the data on the IMU instead of encoder values
-static void turn_by_imu_heading(oi_t *sensor_data, float degrees)
-{
+static void turn_by_imu_heading(oi_t *sensor_data, float degrees) {
     // Need to initialize all of the variables
     Imu_euler_t euler;
     float start_heading;
@@ -362,13 +360,11 @@ static void turn_by_imu_heading(oi_t *sensor_data, float degrees)
     send_heading_to_gui(euler.heading);
 }
 
-void turn_left_degrees(oi_t *sensor_data, int degrees)
-{
+void turn_left_degrees(oi_t *sensor_data, int degrees) {
     turn_by_imu_heading(sensor_data, -(float)degrees);
 }
 
-void turn_right_degrees(oi_t *sensor_data, int degrees)
-{
+void turn_right_degrees(oi_t *sensor_data, int degrees) {
     turn_by_imu_heading(sensor_data, (float)degrees);
 }
 
@@ -422,7 +418,7 @@ CliffSensor detect_cliff(oi_t *sensor_data) {
 
 
 // Given a speed and a distance(in meters), increase the speed to that distance at a ceratin rate
-float ramp_up(oi_t *sensor_data, float distance, int speed, MoveResult *result){
+float ramp_up(oi_t *sensor_data, float distance, int speed, MoveResult *result) {
     if(result->status != MOVE_COMPLETE) {
         return 0.0f;
     }

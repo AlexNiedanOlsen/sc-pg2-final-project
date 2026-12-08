@@ -1,7 +1,7 @@
 # FIXED
 
 movement.obj: ../movement.c
-movement.obj: U:/CPRE288/lab_9/movement.h
+movement.obj: U:/sc-pg2-final-project/CPRE288/lab_9/movement.h
 movement.obj: C:/ti/ccs1271/ccs/tools/compiler/ti-cgt-arm_20.2.7.LTS/include/stdio.h
 movement.obj: C:/ti/ccs1271/ccs/tools/compiler/ti-cgt-arm_20.2.7.LTS/include/_ti_config.h
 movement.obj: C:/ti/ccs1271/ccs/tools/compiler/ti-cgt-arm_20.2.7.LTS/include/linkage.h
@@ -20,18 +20,18 @@ movement.obj: C:/ti/ccs1271/ccs/tools/compiler/ti-cgt-arm_20.2.7.LTS/include/std
 movement.obj: C:/ti/ccs1271/ccs/tools/compiler/ti-cgt-arm_20.2.7.LTS/include/math.h
 movement.obj: C:/ti/ccs1271/ccs/tools/compiler/ti-cgt-arm_20.2.7.LTS/include/_defs.h
 movement.obj: C:/ti/ccs1271/ccs/tools/compiler/ti-cgt-arm_20.2.7.LTS/include/machine/_limits.h
-movement.obj: U:/CPRE288/lab_9/Timer.h
+movement.obj: U:/sc-pg2-final-project/CPRE288/lab_9/Timer.h
 movement.obj: C:/ti/TivaWare_C_Series-2.2.0.295/inc/tm4c123gh6pm.h
 movement.obj: C:/ti/ccs1271/ccs/tools/compiler/ti-cgt-arm_20.2.7.LTS/include/stdbool.h
 movement.obj: C:/ti/TivaWare_C_Series-2.2.0.295/driverlib/interrupt.h
-movement.obj: U:/CPRE288/lab_9/lcd.h
-movement.obj: U:/CPRE288/lab_9/open_interface.h
+movement.obj: U:/sc-pg2-final-project/CPRE288/lab_9/lcd.h
+movement.obj: U:/sc-pg2-final-project/CPRE288/lab_9/open_interface.h
 movement.obj: C:/ti/ccs1271/ccs/tools/compiler/ti-cgt-arm_20.2.7.LTS/include/stdlib.h
 movement.obj: C:/ti/ccs1271/ccs/tools/compiler/ti-cgt-arm_20.2.7.LTS/include/stdlib.h
 
 ../movement.c:
 
-U:/CPRE288/lab_9/movement.h:
+U:/sc-pg2-final-project/CPRE288/lab_9/movement.h:
 
 C:/ti/ccs1271/ccs/tools/compiler/ti-cgt-arm_20.2.7.LTS/include/stdio.h:
 
@@ -69,7 +69,7 @@ C:/ti/ccs1271/ccs/tools/compiler/ti-cgt-arm_20.2.7.LTS/include/_defs.h:
 
 C:/ti/ccs1271/ccs/tools/compiler/ti-cgt-arm_20.2.7.LTS/include/machine/_limits.h:
 
-U:/CPRE288/lab_9/Timer.h:
+U:/sc-pg2-final-project/CPRE288/lab_9/Timer.h:
 
 C:/ti/TivaWare_C_Series-2.2.0.295/inc/tm4c123gh6pm.h:
 
@@ -77,9 +77,9 @@ C:/ti/ccs1271/ccs/tools/compiler/ti-cgt-arm_20.2.7.LTS/include/stdbool.h:
 
 C:/ti/TivaWare_C_Series-2.2.0.295/driverlib/interrupt.h:
 
-U:/CPRE288/lab_9/lcd.h:
+U:/sc-pg2-final-project/CPRE288/lab_9/lcd.h:
 
-U:/CPRE288/lab_9/open_interface.h:
+U:/sc-pg2-final-project/CPRE288/lab_9/open_interface.h:
 
 C:/ti/ccs1271/ccs/tools/compiler/ti-cgt-arm_20.2.7.LTS/include/stdlib.h:
 

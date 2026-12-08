@@ -8,7 +8,7 @@ import trailView
 x, y, angle = 0.0, 0.0, 90.0
 
 #How far in meters the bot moves back after hitting sometihng
-BACKUP_M = 0.15
+BACKUP_M = 0.03
 pending = None
 
 MOVES = {

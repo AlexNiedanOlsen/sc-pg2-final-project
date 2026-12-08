@@ -74,6 +74,7 @@ static void send_move_result(MoveResult result) {
     }
 }
 
+// Helper function that makes main a little cleaner
 static void send_scan_marker(char marker) {
     uart_sendChar(marker);
     uart_sendChar('\n');

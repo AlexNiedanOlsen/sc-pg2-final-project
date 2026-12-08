@@ -123,7 +123,7 @@ int get_num_objects(int data[], float *smallest_distance) {
     while (angle <= 180) {
         distance = data[i];
 
-        if (distance > 0 && distance < 60) {
+        if (distance > 0 && distance < 35) {
             if (current_obj_width == 0) {
                 current_obj_width = 2;
                 last_distance = distance;
