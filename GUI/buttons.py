@@ -5,6 +5,7 @@ import objectView
 import mapCenter
 
 #Creates and defines what each key does
+#Documentation
 
 BTN_SIZE = 60
 COOLDOWN_MS = 500
