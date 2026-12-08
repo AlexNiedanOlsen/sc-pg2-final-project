@@ -1,6 +1,7 @@
 import tkinter as tk
 
 #Creates the terminal, only called to setup and print to it
+#Documentation
 
 MAX_LINES = 500
 
