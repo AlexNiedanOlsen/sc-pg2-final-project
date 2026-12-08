@@ -4,6 +4,8 @@ import threading
 import console
 import struct
 
+#Braden Kubichek
+
 # TCP connection to the Wi-Fi UART bridge
 HOST = "192.168.1.1"
 PORT = 288
