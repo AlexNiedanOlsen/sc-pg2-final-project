@@ -1,3 +1,10 @@
+/*
+*object.h
+*
+*Created November 18, 2026
+*Author: Kai Gus
+*/
+
 #ifndef OBJECT_H
 #define OBJECT_H
 
