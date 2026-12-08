@@ -3,6 +3,7 @@ import mapView
 import trailView
 
 #Handles all of the bots movement and position
+#Braden Kubichek
 
 x, y, angle = 0.0, 0.0, 90.0
 
