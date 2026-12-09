@@ -27,7 +27,7 @@ static uint16_t get_sensor_flags(MoveResult result) {
     uint16_t flags = 0;
 
     if (result.bumper == BUMPER_RIGHT || result.bumper == BUMPER_BOTH) {
-        flags |= (1u << 0);
+        flags |= (1u);
     }
 
     if (result.bumper == BUMPER_LEFT || result.bumper == BUMPER_BOTH){

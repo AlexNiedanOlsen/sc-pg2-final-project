@@ -21,9 +21,9 @@
 #include "scan.h"
 #include "uart_extra_help.h"
 
-#define _CAL 0
+#define _CAL 1
 #define _PART3 0
-#define _PART4 1
+#define _PART4 0
 
 volatile  char uart_data;
 volatile  char flag;

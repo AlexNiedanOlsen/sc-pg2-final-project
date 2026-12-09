@@ -37,8 +37,6 @@ MoveResult move_forward(oi_t *sensor_data, float distance){
     result.bumper = BUMPER_NONE;
     result.cliff_sensor = CLIFF_NONE;
 
-    int mmdistance = distance * 500;
-    double sum = 0;
     lcd_init();
     lcd_clear();
 
@@ -62,7 +60,6 @@ MoveResult move_forward(oi_t *sensor_data, float distance){
     // according to datasheet that are 508.8 encoder ticks per revolution
     // 226.2 mm per revolution
 
-    float total_num_ticks = (mmdistance / 226.2) * 508.8;
 
 
 
@@ -425,10 +422,8 @@ float ramp_up(oi_t *sensor_data, float distance, int speed, MoveResult *result) 
     int mmdistance = distance * 500; // Off by a factor of 2 so had to multiply it by 2
 
 
-    float distance_interval, speed_interval; // Every distance interval increase speed by a certain amount
 
-    distance_interval = mmdistance / 4; // Have 6 points in the ramp up function where you increase speed
-    speed_interval = speed / 4;
+    float speed_interval = speed / 4;
 
     float total_num_ticks = (mmdistance / 226.2) * 508.8;
 
@@ -443,7 +438,6 @@ float ramp_up(oi_t *sensor_data, float distance, int speed, MoveResult *result) 
     // used to sum up all of the error
     int num_cycles = 1;
     float accumulated_error = 0;
-    float average_error = 0;
     float error_diff = 0;
     float last_error = 0;
 
@@ -453,7 +447,7 @@ float ramp_up(oi_t *sensor_data, float distance, int speed, MoveResult *result) 
 
     // if the average error is - then right is faster
     // if the average error is + then left is faster
-    average_error = accumulated_error / num_cycles;
+
 
     // ramp up the speed 4 times
     int i;
@@ -540,7 +534,6 @@ float ramp_up(oi_t *sensor_data, float distance, int speed, MoveResult *result) 
             accumulated_error += (left_diff - right_diff);
             // if the average error is - then right is faster
             // if the average error is + then left is faster
-            average_error = accumulated_error / num_cycles;
 
             error_diff = error - last_error;
 
@@ -612,10 +605,8 @@ float ramp_down(oi_t *sensor_data, float distance, int speed, MoveResult *result
     int mmdistance = distance * 500;
 
 
-    float distance_interval, speed_interval; // Every distance interval increase speed by a certain amount
 
-    distance_interval = mmdistance / 5; // Have 6 points in the ramp up function where you increase speed
-    speed_interval = (speed - 25) / 5; // want 25 to be the minimum speed
+
 
 
 
@@ -632,7 +623,6 @@ float ramp_down(oi_t *sensor_data, float distance, int speed, MoveResult *result
     // used to sum up all of the error
     int num_cycles = 1;
     float accumulated_error = 0;
-    float average_error = 0;
     float error_diff = 0;
     float last_error = 0;
 
@@ -642,7 +632,7 @@ float ramp_down(oi_t *sensor_data, float distance, int speed, MoveResult *result
 
     // if the average error is - then right is faster
     // if the average error is + then left is faster
-    average_error = accumulated_error / num_cycles;
+    float speed_interval = speed / 5;
 
     // ramp down the speed 6 times
     int i;
@@ -734,7 +724,7 @@ float ramp_down(oi_t *sensor_data, float distance, int speed, MoveResult *result
             accumulated_error += (left_diff - right_diff);
             // if the average error is - then right is faster
             // if the average error is + then left is faster
-            average_error = accumulated_error / num_cycles;
+
 
             error_diff = error - last_error;
 

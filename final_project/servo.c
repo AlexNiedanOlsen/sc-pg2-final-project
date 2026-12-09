@@ -33,8 +33,8 @@ void servo_init() {
 
 }
 
-#define right_value 313100
-#define left_value  284600
+#define right_value 313386
+#define left_value  285578
 #define one_degree 158
 int match_value = (right_value +  left_value) / 2;
 
