@@ -1,8 +1,8 @@
 /*
  * count_objects.c
  *
- * Created on: Sep 23, 2026
- * Author: alex2168
+ * Created on: Nov 17, 2026
+ * Author: addison8
  */
 
 #include "Timer.h"
