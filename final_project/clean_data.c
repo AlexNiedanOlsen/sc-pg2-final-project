@@ -1,8 +1,8 @@
 /*
  * clean_data.c
  *
- *  Created on: Sep 23, 2026
- *      Author: alex2168
+ *  Created on: Nov 17, 2026
+ *      Author: addison8
  */
 
 #include "Timer.h"
@@ -19,9 +19,9 @@
 #include "uart_extra_help.h"
 #include "servo.h"
 
-#define SMALL_OBJ_THRESHOLD 8.5f  // < 8.5 cm = Small Object (mine), >= 8.5 cm = Large Object
+#define SMALL_OBJ_THRESHOLD 8.5f  // < 8.5 cm = Small Object, >= 8.5 cm = Large Object
 
-// Helper to rescan the center of a detected object, compute width, and save to object.c
+// Rescan the center of a detected object, compute width, and save
 static void record_detected_object(int angle, int current_obj_width,
                                    float *smallest, int *smallest_angle,
                                    float *smallest_distance)
