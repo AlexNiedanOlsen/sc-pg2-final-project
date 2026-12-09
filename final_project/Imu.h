@@ -1,20 +1,15 @@
 #include <stdint.h>
 
-// I2C Address for the Imu on the CyBOT
+// I2C addr for IMU from CyBOT
 #define Imu_I2C_ADDR 0x28
 
-// Structure to hold Euler angles
+//hold heading
 typedef struct {
-float heading; // Yaw (0 to 360 degrees)
-float roll; // (-90 to 90 degrees)
-float pitch; // (-180 to 180 degrees)
+    float heading; // 0-360 deg
 } Imu_euler_t;
 
-// Initialize the I2C interface and configure the Imu IMU
+// init I2C and IMU
 void Imu_init(void);
 
-// Read the current Euler angles from the IMU
+// read heading
 void Imu_read_euler(Imu_euler_t *euler_data);
-
-
-
